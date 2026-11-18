@@ -33,9 +33,20 @@ add_library(fem
 	src/FEM/finite_element/P1_element.cpp
 	src/FEM/finite_element/P2_element.cpp
 	src/FEM/finite_element/dof_handler.cpp
+
 	src/FEM/mapping/fe_mapping.cpp
-	src/FEM/assemble/assemble.cpp
+
+	src/FEM/assemble/mass_matrix.cpp
+	src/FEM/assemble/stiffness_matrix.cpp
+	src/FEM/assemble/vel_stiffness_matrix.cpp
+	src/FEM/assemble/vel_pres_matrix.cpp
+	src/FEM/assemble/load_vector.cpp
+	src/FEM/assemble/apply_dirichlet_bc.cpp
+	src/FEM/assemble/asm_stokes.cpp
+
+
 	src/FEM/quadrature/quadrature.cpp
+
 	src/FEM/convergence/convergence.cpp
 
 	src/linalg/conjugate_gradient.cpp
