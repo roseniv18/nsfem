@@ -15,16 +15,10 @@ MatrixXd gen_local_velocity_stiffness_matr(const FEMap2D& mapping,
 
     const double detJ = std::abs(mapping.det_jacobian(pt));
     const auto grad_bfs = fe.evaluate_grad_bfs(pt);
-    const auto JinvT = mapping.jacobianInvT(pt);
 
     // ref grad -> phys grad
-    std::vector<Eigen::Vector2d> phys_grads(ndofs);
-    for (int i = 0; i < ndofs; i++) {
-      const Eigen::Vector2d ref_grad(grad_bfs.at(i).at(0),
-                                     grad_bfs.at(i).at(1));
-
-      phys_grads.at(i) = JinvT * ref_grad;
-    }
+    std::vector<Eigen::Vector2d> phys_grads =
+        mapping.gen_local_phys_grads(fe, pt);
 
     for (int i = 0; i < ndofs; i++) {
       for (int j = 0; j < ndofs; j++) {

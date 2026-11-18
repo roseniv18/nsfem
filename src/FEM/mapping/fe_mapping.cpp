@@ -67,4 +67,22 @@ Matrix2d FEMap2D::jacobianInvT(const RefNode& pt) const {
   return J.inverse().transpose();
 }
 
+std::vector<Vector2d> FEMap2D::gen_local_phys_grads(const FE& element,
+                                                    const RefNode& pt) const {
+  const int ndofs = element.get_ndofs();
+
+  const auto ref_grads = element.evaluate_grad_bfs(pt);
+  const MatrixXd JinvT = this->jacobianInvT(pt);
+
+  std::vector<Vector2d> phys_grads(ndofs);
+
+  for (int i = 0; i < ndofs; i++) {
+    const Vector2d grad_ref(ref_grads.at(i).at(0), ref_grads.at(i).at(1));
+
+    phys_grads.at(i) = JinvT * grad_ref;
+  }
+
+  return phys_grads;
+}
+
 }  // namespace nsfem::mapping

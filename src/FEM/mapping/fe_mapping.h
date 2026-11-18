@@ -9,9 +9,8 @@
 #include "FEM/mapping/ref_node.h"
 #include "mesh/mesh.h"
 
-using Eigen::Matrix2d, Eigen::Vector2d;
-
 namespace nsfem::mapping {
+using Eigen::Matrix2d, Eigen::Vector2d, Eigen::MatrixXd;
 using nsfem::fem::FE;
 using nsfem::mesh::Element, nsfem::mesh::Node;
 
@@ -21,7 +20,6 @@ class FEMap2D {
           const std::vector<Node>& nodes,
           const FE& geometry_fe);
 
-  //   access functions
   PhysNode physical_point(const RefNode& pt) const;
 
   Matrix2d jacobian(const RefNode& pt) const;
@@ -29,6 +27,9 @@ class FEMap2D {
   Matrix2d jacobianInvT(const RefNode& pt) const;
 
   double det_jacobian(const RefNode& pt) const;
+
+  std::vector<Vector2d> gen_local_phys_grads(const FE& element,
+                                             const RefNode& pt) const;
 
  private:
   const std::vector<Node>& nodes;

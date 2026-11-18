@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
-#include <array>
 #include <memory>
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
@@ -17,7 +16,7 @@
 
 namespace nsfem::assembly {
 
-using Eigen::MatrixXd, Eigen::VectorXd;
+using Eigen::MatrixXd, Eigen::VectorXd, Eigen::Vector2d;
 using SparseMatrix = Eigen::SparseMatrix<double>;
 using nsfem::fem::FE, nsfem::fem::DOFHandler,
     nsfem::fem::component_major_global_dof;
@@ -63,6 +62,10 @@ MatrixXd gen_local_velocity_stiffness_matr(const FEMap2D& mapping,
 MatrixXd gen_local_velocity_pressure_matr(const FEMap2D& mapping,
                                           const FE& velocity_fe,
                                           const FE& pressure_fe);
+
+//   generate local convection matrix (navier-stokes)
+MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
+                                   const FE& velocity_fe);
 
 // assemble Stokes system
 SparseMatrix asm_stokes_matrix(const Mesh& mesh,

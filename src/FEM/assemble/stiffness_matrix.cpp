@@ -16,20 +16,13 @@ MatrixXd gen_local_stiffness_matr(const FEMap2D& mapping, const FE& element) {
     const MatrixXd JinvT = mapping.jacobianInvT(pt);
 
     // Physical gradients' values at this quadrature point (xi, eta)
-    std::vector<PhysNode> phys_grads(ndofs);
-
-    for (int i = 0; i < ndofs; i++) {
-      phys_grads.at(i).x = JinvT(0, 0) * ref_grads.at(i).at(0) +
-                           JinvT(0, 1) * ref_grads.at(i).at(1);
-
-      phys_grads.at(i).y = JinvT(1, 0) * ref_grads.at(i).at(0) +
-                           JinvT(1, 1) * ref_grads.at(i).at(1);
-    }
+    const std::vector<Vector2d> phys_grads =
+        mapping.gen_local_phys_grads(element, pt);
 
     for (int i = 0; i < ndofs; i++) {
       for (int j = 0; j < ndofs; j++) {
-        const double dot = phys_grads.at(i).x * phys_grads.at(j).x +
-                           phys_grads.at(i).y * phys_grads.at(j).y;
+        const double dot = phys_grads.at(i).x() * phys_grads.at(j).x() +
+                           phys_grads.at(i).y() * phys_grads.at(j).y();
 
         ls_matrix(i, j) += detJ * quad_weights.at(q) * dot;
       }
