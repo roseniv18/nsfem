@@ -4,7 +4,6 @@
  */
 
 #include <gtest/gtest.h>
-#include <iostream>
 #include "FEM/assemble/assemble.h"
 #include "FEM/finite_element/P1_element.h"
 #include "FEM/finite_element/P2_element.h"

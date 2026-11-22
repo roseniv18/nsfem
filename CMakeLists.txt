@@ -41,6 +41,9 @@ add_library(fem
 	src/FEM/assemble/vel_stiffness_matrix.cpp
 	src/FEM/assemble/vel_pres_matrix.cpp
 	src/FEM/assemble/load_vector.cpp
+	src/FEM/assemble/convection_matrix.cpp
+	src/FEM/assemble/pressure_gradient_matrix.cpp
+	src/FEM/assemble/divergence_matrix.cpp
 	src/FEM/assemble/apply_dirichlet_bc.cpp
 	src/FEM/assemble/asm_stokes.cpp
 
@@ -71,19 +74,24 @@ target_link_libraries(main PRIVATE fem)
 
 add_executable(tests 
 	tests/mapping/mapping_test.cpp 
+
 	tests/FEM/finite_element/P1_element_test.cpp 
 	tests/FEM/finite_element/P2_element_test.cpp 
 	tests/FEM/finite_element/dof_test.cpp 
+
 	tests/FEM/assemble/local_stiffness_matrix_test.cpp
 	tests/FEM/assemble/local_mass_matrix_test.cpp
 	tests/FEM/assemble/local_velocity_stiffness_matrix_test.cpp
 	tests/FEM/assemble/local_velocity_pressure_matrix_test.cpp
 	tests/FEM/assemble/local_forcing_vector_test.cpp
+	tests/FEM/assemble/ns_local_matrices_test.cpp
 	tests/FEM/assemble/assembly_test.cpp
 	tests/FEM/assemble/stokes_assembly_test.cpp
 	tests/FEM/assemble/dirichlet_bc_test.cpp
 	tests/FEM/assemble/mixed_order_test.cpp
+
 	tests/linalg/cg_test.cpp
+
 	tests/solvers/poisson_test.cpp
 	tests/solvers/heat_eq_test.cpp
 	tests/solvers/stokes_test.cpp

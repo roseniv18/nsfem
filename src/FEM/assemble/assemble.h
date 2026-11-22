@@ -58,14 +58,15 @@ MatrixXd gen_local_velocity_stiffness_matr(const FEMap2D& mapping,
                                            const FE& fe,
                                            const double viscosity);
 
+SparseMatrix asm_velocity_stiffness_matrix(const Mesh& mesh,
+                                           const FE& fe,
+                                           const double viscosity,
+                                           const DOFHandler& dofh);
+
 // generate local velocity-pressure coupling matrix (stokes)
 MatrixXd gen_local_velocity_pressure_matr(const FEMap2D& mapping,
                                           const FE& velocity_fe,
                                           const FE& pressure_fe);
-
-//   generate local convection matrix (navier-stokes)
-MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
-                                   const FE& velocity_fe);
 
 // assemble Stokes system
 SparseMatrix asm_stokes_matrix(const Mesh& mesh,
@@ -74,6 +75,43 @@ SparseMatrix asm_stokes_matrix(const Mesh& mesh,
                                const DOFHandler& velocity_dofh,
                                const DOFHandler& pressure_dofh,
                                double viscosity);
+
+//   generate local convection matrix (navier-stokes)
+MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
+                                   const FE& velocity_fe,
+                                   const VectorXd& ux_local,
+                                   const VectorXd& uy_local);
+
+//    assemble global convection matrix
+SparseMatrix asm_convection_matrix(const Mesh& mesh,
+                                   const FE& fe,
+                                   const DOFHandler& dofh,
+                                   const VectorXd& ux,
+                                   const VectorXd& uy);
+
+//    generate local div matrix
+MatrixXd gen_local_divergence_matr(const FEMap2D& mapping,
+                                   const FE& velocity_fe,
+                                   const FE& pressure_fe);
+
+//    assemble global divergence matrix B = [Bxx Byy]
+SparseMatrix asm_divergence_matrix(const Mesh& mesh,
+                                   const FE& velocity_fe,
+                                   const FE& pressure_fe,
+                                   const DOFHandler& velocity_dofh,
+                                   const DOFHandler& pressure_dofh);
+
+//    generate local pressure gradient matrix
+MatrixXd gen_local_pressure_gradient_matr(const FEMap2D& mapping,
+                                          const FE& velocity_fe,
+                                          const FE& pressure_fe);
+
+//   assemble global pressure gradient matrix Bp = [Bp_xx Bp_yy]^T
+SparseMatrix asm_pressure_gradient_matrix(const Mesh& mesh,
+                                          const FE& velocity_fe,
+                                          const FE& pressure_fe,
+                                          const DOFHandler& velocity_dofh,
+                                          const DOFHandler& pressure_dofh);
 
 // generate local forcing vector for Stokes
 VectorXd gen_local_stokes_forcing_vector(const FEMap2D& mapping,

@@ -3,40 +3,135 @@
 namespace nsfem::assembly {
 
 MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
-                                   const FE& velocity_fe) {
+                                   const FE& velocity_fe,
+                                   const VectorXd& ux_local,
+                                   const VectorXd& uy_local) {
   const int ndofs = velocity_fe.get_ndofs();
 
-  MatrixXd ls_matrix = MatrixXd::Zero(ndofs, ndofs);
+  if (ux_local.size() != ndofs || uy_local.size() != ndofs)
+    throw std::invalid_argument(
+        "Local velocity coefficient dimensions do not match DOF count!");
+
+  MatrixXd C = MatrixXd::Zero(2 * ndofs, 2 * ndofs);
 
   for (std::size_t q = 0; q < quad_nodes.size(); q++) {
     const RefNode& pt = quad_nodes.at(q);
 
-    const auto ref_grads = velocity_fe.evaluate_grad_bfs(pt);
+    const auto bfs = velocity_fe.evaluate_bfs(pt);
 
     const double detJ = std::abs(mapping.det_jacobian(pt));
-    const MatrixXd JinvT = mapping.jacobianInvT(pt);
+
+    const double weight = quad_weights.at(q) * detJ;
 
     // Physical gradients' values at this quadrature point (xi, eta)
-    std::vector<PhysNode> phys_grads(ndofs);
+    const std::vector<Vector2d> phys_grads =
+        mapping.gen_local_phys_grads(velocity_fe, pt);
 
-    for (int i = 0; i < ndofs; i++) {
-      phys_grads.at(i).x = JinvT(0, 0) * ref_grads.at(i).at(0) +
-                           JinvT(0, 1) * ref_grads.at(i).at(1);
+    double u_h_x = 0.0;
+    double u_h_y = 0.0;
 
-      phys_grads.at(i).y = JinvT(1, 0) * ref_grads.at(i).at(0) +
-                           JinvT(1, 1) * ref_grads.at(i).at(1);
+    for (int a = 0; a < ndofs; a++) {
+      u_h_x += ux_local(a) * bfs.at(a);
+      u_h_y += uy_local(a) * bfs.at(a);
     }
 
     for (int i = 0; i < ndofs; i++) {
       for (int j = 0; j < ndofs; j++) {
-        const double dot = phys_grads.at(i).x * phys_grads.at(j).x +
-                           phys_grads.at(i).y * phys_grads.at(j).y;
+        const double adv =
+            u_h_x * phys_grads.at(j).x() + u_h_y * phys_grads.at(j).y();
 
-        ls_matrix(i, j) += detJ * quad_weights.at(q) * dot;
+        C(i, j) += weight * adv * bfs.at(i);
+        C(i + ndofs, j + ndofs) += weight * adv * bfs.at(i);
       }
     }
   }
 
-  return ls_matrix;
+  return C;
 }
+
+SparseMatrix asm_convection_matrix(const Mesh& mesh,
+                                   const FE& fe,
+                                   const DOFHandler& dofh,
+                                   const VectorXd& ux,
+                                   const VectorXd& uy) {
+  const std::size_t local_nv = static_cast<std::size_t>(fe.get_ndofs());
+  const std::size_t local_NV = 2 * local_nv;
+  const std::size_t nv = dofh.get_global_ndofs();
+  const std::size_t NV = 2 * nv;
+
+  if (static_cast<std::size_t>(ux.size()) != nv ||
+      static_cast<std::size_t>(uy.size()) != nv) {
+    throw std::invalid_argument(
+        "Dimensions of solution vector u_h do not match DOF count!");
+  }
+
+  std::vector<Eigen::Triplet<double>> triplets;
+
+  const std::size_t entries_per_element = 2 * local_nv * local_nv;
+
+  triplets.reserve(mesh.elements.size() * entries_per_element);
+
+  for (std::size_t e = 0; e < mesh.elements.size(); e++) {
+    const Element& element = mesh.elements.at(e);
+
+    if (!is_triangle_type(element.type))
+      continue;
+
+    const auto el_nodes = get_element_nodes(element, mesh);
+
+    const auto el_vel_dofs = dofh.get_element_dof_indices(e);
+
+    const auto fe_geo = FE::build_geo_type(element.type);
+
+    const FEMap2D mapping(element, el_nodes, *fe_geo);
+
+    VectorXd ux_local;
+    VectorXd uy_local;
+    ux_local.resize(el_vel_dofs.size());
+    uy_local.resize(el_vel_dofs.size());
+
+    for (Eigen::Index i = 0; i < ux_local.size(); i++) {
+      const Eigen::Index I = static_cast<Eigen::Index>(el_vel_dofs.at(i));
+      ux_local(i) = ux(I);
+      uy_local(i) = uy(I);
+    }
+
+    // precompute global DOF mapping for this element
+    std::vector<Eigen::Index> global_dofs;
+    global_dofs.reserve(local_NV);
+
+    for (std::size_t i = 0; i < local_NV; i++) {
+      const Eigen::Index global_dof = static_cast<Eigen::Index>(
+          component_major_global_dof(i, local_nv, nv, el_vel_dofs));
+
+      global_dofs.push_back(global_dof);
+    }
+
+    const MatrixXd C =
+        gen_local_convection_matr(mapping, fe, ux_local, uy_local);
+
+    for (std::size_t i = 0; i < local_NV; i++) {
+      const Eigen::Index I = global_dofs.at(i);
+
+      for (std::size_t j = 0; j < local_NV; j++) {
+        const double value = C(i, j);
+
+        if (value == 0.0)
+          continue;
+
+        const Eigen::Index J = global_dofs.at(j);
+
+        triplets.emplace_back(I, J, value);
+      }
+    }
+  }
+
+  SparseMatrix CC(NV, NV);
+
+  CC.setFromTriplets(triplets.begin(), triplets.end());
+  CC.makeCompressed();
+
+  return CC;
+}
+
 }  // namespace nsfem::assembly
