@@ -32,6 +32,19 @@ VectorXd interpolate_at_dofs(const Mesh& mesh,
                              const STFunction& func,
                              double t);
 
+VectorXd interpolate_at_dofs(const Mesh& mesh,
+                             const FE& fe,
+                             const DOFHandler& dofh,
+                             const VecFunction& func,
+                             double t);
+
+VectorXd interpolate_at_dofs(const Mesh& mesh,
+                             const FE& fe,
+                             const DOFHandler& dofh,
+                             const VecFunction& func,
+                             const std::vector<bool>& mask,
+                             double t);
+
 const std::vector<Node> phys_nodes_tr3{{1, 1.0, 2.0},
                                        {2, 4.0, 2.0},
                                        {3, 1.0, 6.0}};

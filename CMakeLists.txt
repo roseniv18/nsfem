@@ -87,6 +87,7 @@ add_executable(tests
 	tests/FEM/assemble/ns_local_matrices_test.cpp
 	tests/FEM/assemble/assembly_test.cpp
 	tests/FEM/assemble/stokes_assembly_test.cpp
+	tests/FEM/assemble/navier_stokes_assembly_test.cpp
 	tests/FEM/assemble/dirichlet_bc_test.cpp
 	tests/FEM/assemble/mixed_order_test.cpp
 

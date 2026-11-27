@@ -61,4 +61,15 @@ VectorXd asm_global_vec(const Mesh& mesh,
 
   return gl_vector;
 }
+
+VectorXd asm_velocity_load_vector(const Mesh& mesh,
+                                  const FE& velocity_fe,
+                                  const DOFHandler& velocity_dofh,
+                                  VecFunction forcing,
+                                  double t) {
+  const Eigen::Index nv =
+      static_cast<Eigen::Index>(velocity_dofh.get_global_ndofs());
+
+  return VectorXd::Zero(2 * nv);
+}
 }  // namespace nsfem::assembly

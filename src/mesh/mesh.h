@@ -93,9 +93,23 @@ std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh);
 // get the unique edges of the mesh elements
 void build_unique_edges_list(Mesh& mesh);
 
-//  Get the DOFs belonging to a given list of physical groups (e.g. Dirichlet,
-//  Wall, Interior,...)
+/**
+ *  (Scalar)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups
+ */
 std::vector<bool> get_physical_group_dofs(
+    const Mesh& mesh,
+    const nsfem::fem::DOFHandler& dofh,
+    const std::vector<std::string>& groups);
+
+/**
+ *  (Vector component major ordering)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups. X component DOFs are placed first, Y component DOFs
+ * are placed second: [dof1_x dof2_x ... dofn_x dof1_y dof2_y ... dofn_y]
+ */
+std::vector<bool> get_physical_group_dofs_v(
     const Mesh& mesh,
     const nsfem::fem::DOFHandler& dofh,
     const std::vector<std::string>& groups);

@@ -40,6 +40,9 @@ SparseMatrix asm_mass_matrix(const Mesh& mesh,
                              const FE& fe,
                              const DOFHandler& dofh);
 
+// assemble a global block matrix MM = [[M 0] [0 M]]
+SparseMatrix build_block_diagonal_matrix(const SparseMatrix& M);
+
 // generate a local load vector
 VectorXd gen_local_vec(const FEMap2D& mapping,
                        STFunction func,
@@ -112,6 +115,13 @@ SparseMatrix asm_pressure_gradient_matrix(const Mesh& mesh,
                                           const FE& pressure_fe,
                                           const DOFHandler& velocity_dofh,
                                           const DOFHandler& pressure_dofh);
+
+//   assemble velocity load vector
+VectorXd asm_velocity_load_vector(const Mesh& mesh,
+                                  const FE& velocity_fe,
+                                  const DOFHandler& velocity_dofh,
+                                  VecFunction forcing,
+                                  double t);
 
 // generate local forcing vector for Stokes
 VectorXd gen_local_stokes_forcing_vector(const FEMap2D& mapping,

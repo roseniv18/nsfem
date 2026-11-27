@@ -70,17 +70,22 @@ void build_unique_edges_list(Mesh& mesh) {
   }
 }
 
+/**
+ *  (Scalar)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups
+ */
 std::vector<bool> get_physical_group_dofs(
     const Mesh& mesh,
     const nsfem::fem::DOFHandler& dofh,
     const std::vector<std::string>& groups) {
-  std::vector<bool> is_dirichlet(dofh.get_global_ndofs(), false);
+  std::vector<bool> belongs_to_groups(dofh.get_global_ndofs(), false);
 
   for (const Element& element : mesh.elements) {
     if (!is_line_type(element.type))
       continue;
 
-    bool is_dirichlet_boundary = false;
+    bool belongs = false;
 
     for (const int tag : element.physical_tags) {
       const auto& element_physical_group =
@@ -90,12 +95,12 @@ std::vector<bool> get_physical_group_dofs(
           find(groups.begin(), groups.end(), element_physical_group);
 
       if (it != groups.end()) {
-        is_dirichlet_boundary = true;
+        belongs = true;
         break;
       }
     }
 
-    if (!is_dirichlet_boundary)
+    if (!belongs)
       continue;
 
     //   Mark the 2 endpoint vertex DOFS
@@ -103,7 +108,7 @@ std::vector<bool> get_physical_group_dofs(
       const std::size_t node_id = element.node_ids.at(i);
       const std::size_t dof = dofh.get_vertex_dof_index(node_id);
 
-      is_dirichlet.at(dof) = true;
+      belongs_to_groups.at(dof) = true;
     }
 
     // Mark edge DOFs
@@ -111,10 +116,69 @@ std::vector<bool> get_physical_group_dofs(
                                                      element.node_ids.at(1));
 
     for (const std::size_t dof : edge_dofs)
-      is_dirichlet.at(dof) = true;
+      belongs_to_groups.at(dof) = true;
   }
 
-  return is_dirichlet;
+  return belongs_to_groups;
+}
+
+/**
+ *  (Vector component major ordering)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups. X component DOFs are placed first, Y component DOFs
+ * are placed second: [dof1_x dof2_x ... dofn_x dof1_y dof2_y ... dofn_y]
+ */
+std::vector<bool> get_physical_group_dofs_v(
+    const Mesh& mesh,
+    const nsfem::fem::DOFHandler& dofh,
+    const std::vector<std::string>& groups) {
+  const std::size_t ndofs = dofh.get_global_ndofs();
+  const std::size_t NDOFS = 2 * ndofs;
+
+  std::vector<bool> belongs_to_groups(NDOFS, false);
+
+  for (const Element& element : mesh.elements) {
+    if (!is_line_type(element.type))
+      continue;
+
+    bool belongs = false;
+
+    for (const int tag : element.physical_tags) {
+      const auto& element_physical_group =
+          mesh.physical_groups.at({element.dim, tag});
+
+      const auto& it =
+          find(groups.begin(), groups.end(), element_physical_group);
+
+      if (it != groups.end()) {
+        belongs = true;
+        break;
+      }
+    }
+
+    if (!belongs)
+      continue;
+
+    //   Mark the 2 endpoint vertex DOFS
+    for (std::size_t i = 0; i < 2; i++) {
+      const std::size_t node_id = element.node_ids.at(i);
+      const std::size_t dof = dofh.get_vertex_dof_index(node_id);
+
+      belongs_to_groups.at(dof) = true;
+      belongs_to_groups.at(dof + ndofs) = true;
+    }
+
+    // Mark edge DOFs
+    const auto edge_dofs = dofh.get_edge_dof_indices(element.node_ids.at(0),
+                                                     element.node_ids.at(1));
+
+    for (const std::size_t dof : edge_dofs) {
+      belongs_to_groups.at(dof) = true;
+      belongs_to_groups.at(dof + ndofs) = true;
+    }
+  }
+
+  return belongs_to_groups;
 }
 
 std::vector<double> get_dirichlet_values(const Mesh& mesh,

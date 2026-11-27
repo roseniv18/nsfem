@@ -42,6 +42,11 @@ double stokes_ux_func(const double x, const double y, const double t);
 double stokes_uy_func(const double x, const double y, const double t);
 double stokes_p_func(const double x, const double y, const double t);
 
+// NAVIER STOKES
+Vector2d u_inflow_func(const double x, const double y, const double t = 0.0);
+Vector2d ns_u_dir_func(const double x, const double y, const double t);
+double ns_p_dir_func(const double x, const double y, const double t);
+
 //  POISSON
 double dir_func(const double x, const double y, const double t = 0.0);
 double func(const double x, const double y, const double t = 0.0);

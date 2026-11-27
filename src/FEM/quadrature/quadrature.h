@@ -12,7 +12,7 @@
 
 // const std::vector<double> quad_weights = {1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0};
 
-const std::vector<RefNode> quad_nodes = {
+inline const std::vector<RefNode> quad_nodes = {
     // Center point
     {1.0 / 3.0, 1.0 / 3.0},
 
@@ -26,7 +26,7 @@ const std::vector<RefNode> quad_nodes = {
     {0.101286507323456, 0.797426985353087},
     {0.101286507323456, 0.101286507323456}};
 
-const std::vector<double> quad_weights = {
+inline const std::vector<double> quad_weights = {
     0.112500000000000,  // Center weight
 
     0.066197076394253,  // Inner group weights

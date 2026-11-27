@@ -134,6 +134,21 @@ double stokes_p_func(const double x, const double, const double) {
   return x;
 }
 
+/** NAVIER STOKES */
+Vector2d u_inflow_func(const double, const double y, const double) {
+  const double ux = (1.2 * (0.41 - y)) / (0.41 * 0.41);
+  const double uy = 0.0;
+  return Vector2d(ux, uy);
+}
+
+Vector2d ns_u_dir_func(const double, const double, const double) {
+  return Vector2d(0.0, 0.0);
+}
+
+double ns_p_dir_func(const double, const double, const double) {
+  return 0.0;
+}
+
 /** POISSON
  * Analytical solution of -𝚫u = 2π^2*sin(πx)*sin(πy)
  * u = 0, boundary

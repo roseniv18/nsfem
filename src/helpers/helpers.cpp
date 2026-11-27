@@ -182,6 +182,7 @@ Mesh make_two_triangle_mesh() {
   return mesh;
 }
 
+// scalar function
 VectorXd interpolate_at_dofs(const Mesh& mesh,
                              const FE& fe,
                              const DOFHandler& dofh,
@@ -218,6 +219,110 @@ VectorXd interpolate_at_dofs(const Mesh& mesh,
 
       values(element_global_dof) = func(phys_point.x, phys_point.y, t);
       assigned.at(element_global_dof) = true;
+    }
+  }
+
+  return values;
+}
+
+// 2D vector function
+VectorXd interpolate_at_dofs(const Mesh& mesh,
+                             const FE& fe,
+                             const DOFHandler& dofh,
+                             const VecFunction& func,
+                             double t) {
+  const auto ndofs = dofh.get_global_ndofs();
+  const auto ref_nodes = fe.get_ref_nodes();
+
+  VectorXd values = VectorXd::Zero(2 * ndofs);
+
+  std::vector<bool> assigned(2 * ndofs, false);
+
+  for (std::size_t e = 0; e < mesh.elements.size(); e++) {
+    const Element& element = mesh.elements.at(e);
+
+    if (!is_triangle(element))
+      continue;
+
+    const auto element_nodes = get_element_nodes(element, mesh);
+    const auto element_global_dofs = dofh.get_element_dof_indices(e);
+
+    const auto geometry_fe = FE::build_geo_type(element.type);
+
+    FEMap2D mapping(element, element_nodes, *geometry_fe);
+
+    for (std::size_t i = 0; i < element_global_dofs.size(); i++) {
+      const auto element_global_dof = element_global_dofs.at(i);
+
+      if (assigned.at(element_global_dof))
+        continue;
+
+      const RefNode& ref_point = ref_nodes.at(i);
+      const auto phys_point = mapping.physical_point(ref_point);
+
+      values(element_global_dof) = func(phys_point.x, phys_point.y, t).x();
+      values(element_global_dof + ndofs) =
+          func(phys_point.x, phys_point.y, t).y();
+
+      assigned.at(element_global_dof) = true;
+      assigned.at(element_global_dof + ndofs) = true;
+    }
+  }
+
+  return values;
+}
+
+/**
+ * Interpolate (compute given function) only at DOFs that belong to a specific
+ * set of physical groups. This is determined by the mask. (see the function
+ * get_physical_group_dofs in mesh.cpp). All other DOFs are set to default
+ * values of 0
+ */
+VectorXd interpolate_at_dofs(const Mesh& mesh,
+                             const FE& fe,
+                             const DOFHandler& dofh,
+                             const VecFunction& func,
+                             const std::vector<bool>& mask,
+                             double t) {
+  const auto ndofs = dofh.get_global_ndofs();
+  const auto ref_nodes = fe.get_ref_nodes();
+
+  if (mask.size() != ndofs)
+    throw std::invalid_argument(
+        "Mask size is not equal to ndofs! (interpolate_at_dofs)");
+
+  VectorXd values = VectorXd::Zero(2 * ndofs);
+
+  std::vector<bool> assigned(2 * ndofs, false);
+
+  for (std::size_t e = 0; e < mesh.elements.size(); e++) {
+    const Element& element = mesh.elements.at(e);
+
+    if (!is_triangle(element))
+      continue;
+
+    const auto element_nodes = get_element_nodes(element, mesh);
+    const auto element_global_dofs = dofh.get_element_dof_indices(e);
+
+    const auto geometry_fe = FE::build_geo_type(element.type);
+
+    FEMap2D mapping(element, element_nodes, *geometry_fe);
+
+    for (std::size_t i = 0; i < element_global_dofs.size(); i++) {
+      const auto element_global_dof = element_global_dofs.at(i);
+
+      if (assigned.at(element_global_dof) || !mask.at(element_global_dof))
+        continue;
+
+      const RefNode& ref_point = ref_nodes.at(i);
+      const auto phys_point = mapping.physical_point(ref_point);
+
+      values(element_global_dof) = func(phys_point.x, phys_point.y, t).x();
+      values(element_global_dof + ndofs) =
+          func(phys_point.x, phys_point.y, t).y();
+
+      assigned.at(element_global_dof) = true;
+      assigned.at(element_global_dof + ndofs) = true;
     }
   }
 
