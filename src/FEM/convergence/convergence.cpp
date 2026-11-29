@@ -135,14 +135,24 @@ double stokes_p_func(const double x, const double, const double) {
 }
 
 /** NAVIER STOKES */
-Vector2d u_inflow_func(const double, const double y, const double) {
-  const double ux = (1.2 * (0.41 - y)) / (0.41 * 0.41);
-  const double uy = 0.0;
-  return Vector2d(ux, uy);
-}
 
-Vector2d ns_u_dir_func(const double, const double, const double) {
-  return Vector2d(0.0, 0.0);
+/**
+ * u =
+ * inflow function at the inlet
+ * 0, everywhere else
+ */
+Vector2d ns_u_dir_func(const double x, const double y, const double t) {
+  constexpr double H = 0.41;
+  constexpr double Umax = 0.3;
+  constexpr double tol = 1e-10;
+
+  if (std::abs(x) < tol) {
+    const double ux = 4.0 * Umax * y * (H - y) / (H * H);
+
+    return Eigen::Vector2d(ux, 0.0);
+  }
+
+  return Eigen::Vector2d(0.0, 0.0);
 }
 
 double ns_p_dir_func(const double, const double, const double) {

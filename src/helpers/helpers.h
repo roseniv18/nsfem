@@ -71,4 +71,10 @@ const Element phys_element_tr6{.dim = 2,
                                .node_ids = {0, 1, 2, 3, 4, 5},
                                .edge_ids = {0, 1, 2}};
 
+double value_at_vertex(const Mesh& mesh,
+                       const DOFHandler& dofh,
+                       const Eigen::VectorXd& vector,
+                       double x,
+                       double y);
+
 #endif

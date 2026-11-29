@@ -53,9 +53,7 @@ std::vector<int> get_physical_tags(const EntityPhysicalTags& entities,
                                    int tag);
 
 // main function to read .msh
-Mesh read_mesh(std::ifstream& file,
-               const EntityPhysicalTags& entities,
-               const std::map<PhysicalGroupKey, std::string>& physical_groups);
+Mesh read_mesh(const std::string& filename);
 
 void read_nodes(std::ifstream& file,
                 Mesh& mesh,

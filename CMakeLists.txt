@@ -46,6 +46,7 @@ add_library(fem
 	src/FEM/assemble/divergence_matrix.cpp
 	src/FEM/assemble/apply_dirichlet_bc.cpp
 	src/FEM/assemble/asm_stokes.cpp
+	src/FEM/assemble/build_block_diagonal_matrix.cpp
 
 
 	src/FEM/quadrature/quadrature.cpp
@@ -56,6 +57,7 @@ add_library(fem
 	src/solvers/heat_eq/heat_eq.cpp
 	src/solvers/poisson/poisson.cpp
 	src/solvers/stokes/stokes.cpp
+	src/solvers/chorin/chorin.cpp
 	src/helpers/helpers.cpp
 )
 

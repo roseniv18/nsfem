@@ -14,8 +14,7 @@
 namespace nsfem::solvers {
 using Eigen::MatrixXd, Eigen::VectorXd;
 using namespace nsfem::assembly;
-using nsfem::convergence::u_inflow_func, nsfem::convergence::ns_u_dir_func,
-    nsfem::convergence::ns_p_dir_func;
+using nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func;
 using nsfem::fem::FE, nsfem::fem::DOFHandler;
 using nsfem::mesh::Mesh, nsfem::mesh::get_physical_group_dofs,
     nsfem::mesh::get_dirichlet_values;
@@ -30,11 +29,13 @@ class Chorin {
          const DOFHandler& pressure_dofh,
          const double dt,
          double T,
-         VecFunction u_inflow_func,
          VecFunction ns_u_dir_func,
          STFunction ns_p_dir_func,
          double viscosity);
   void solve();
+
+  const VectorXd& get_velocity() const { return u; }
+  const VectorXd& get_pressure() const { return p; }
 
  private:
   const Mesh& mesh;
@@ -54,7 +55,6 @@ class Chorin {
   VectorXd u;
   VectorXd p;
 
-  VecFunction u_inflow_func;
   VecFunction ns_u_dir_func;
   STFunction ns_p_dir_func;
 

@@ -328,3 +328,23 @@ VectorXd interpolate_at_dofs(const Mesh& mesh,
 
   return values;
 }
+
+double value_at_vertex(const Mesh& mesh,
+                       const DOFHandler& dofh,
+                       const Eigen::VectorXd& vector,
+                       double x,
+                       double y) {
+  constexpr double tol = 1e-10;
+
+  for (std::size_t node_id = 0; node_id < mesh.nodes.size(); node_id++) {
+    const auto& node = mesh.nodes.at(node_id);
+
+    if (std::abs(node.x - x) < tol && std::abs(node.y - y) < tol) {
+      const std::size_t dof = dofh.get_vertex_dof_index(node_id);
+
+      return vector(static_cast<Eigen::Index>(dof));
+    }
+  }
+
+  throw std::runtime_error("Measurement point is not a mesh vertex!");
+}
