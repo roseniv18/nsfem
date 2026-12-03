@@ -1,5 +1,6 @@
 #include <Eigen/Dense>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -96,8 +97,21 @@ int main() {
   const DOFHandler dfg_velocity_dofh(dfg_mesh, velocity_fe);
   const DOFHandler dfg_pressure_dofh(dfg_mesh, pressure_fe);
 
+  const auto start = std::chrono::high_resolution_clock::now();
+
+  const double T = 15.0;
+  const double dt = 0.001;
+
   solve_chorin(dfg_mesh, velocity_fe, pressure_fe, dfg_velocity_dofh,
-               dfg_pressure_dofh, 0.001, 1.0, 0.001);
+               dfg_pressure_dofh, dt, T, 0.001);
+
+  const auto end = std::chrono::high_resolution_clock::now();
+
+  const auto chorin_duraition =
+      std::chrono::duration_cast<std::chrono::seconds>(end - start);
+
+  std::cout << "Chorin solver took " << chorin_duraition
+            << " seconds for T: " << T << " and dt: " << dt << '\n';
 
   return 0;
 }
@@ -263,11 +277,58 @@ void solve_chorin(const Mesh& mesh,
   std::cout << "Chorin solution diagnostics\n";
 
   std::cout << "Velocity vector size: " << chorin_u.size() << '\n';
+  std::cout << "Velocity DOFs: " << velocity_dofh.get_global_ndofs() << '\n';
   std::cout << "Pressure vector size: " << chorin_p.size() << '\n';
+  std::cout << "Pressure DOFs: " << pressure_dofh.get_global_ndofs() << '\n';
 
   std::cout << "Maximum absolute velocity coefficient: "
             << chorin_u.cwiseAbs().maxCoeff() << '\n';
 
   std::cout << "Pressure range: [" << chorin_p.minCoeff() << ", "
             << chorin_p.maxCoeff() << "]\n";
+
+  const Eigen::Vector2d forces = nsfem::postprocessing::compute_cylinder_forces(
+      mesh, velocity_fe, pressure_fe, velocity_dofh, pressure_dofh, chorin_u,
+      chorin_p, viscosity);
+
+  const double pressure_difference =
+      nsfem::postprocessing::compute_pressure_difference(mesh, pressure_dofh,
+                                                         chorin_p);
+
+  constexpr double rho = 1.0;
+  constexpr double U_mean = 0.2;
+  constexpr double D = 0.1;
+
+  const double factor = 2.0 / (rho * U_mean * U_mean * D);
+
+  const double drag_coefficient = factor * forces.x();
+  const double lift_coefficient = factor * forces.y();
+
+  constexpr double ref_drag_coefficient = 5.57953523384;
+  constexpr double ref_lift_coefficient = 0.010618948146;
+  constexpr double ref_pressure_difference = 0.11752016697;
+
+  const double drag_relative_err =
+      std::abs(drag_coefficient - ref_drag_coefficient) /
+      std::abs(ref_drag_coefficient);
+
+  const double lift_relative_err =
+      std::abs(lift_coefficient - ref_lift_coefficient) /
+      std::abs(ref_lift_coefficient);
+
+  const double pressure_difference_relative_err =
+      std::abs(pressure_difference - ref_pressure_difference) /
+      std::abs(ref_pressure_difference);
+
+  std::cout << "\n--- Cylinder forces ---\n";
+  std::cout << "Drag force: " << forces.x() << '\n';
+  std::cout << "Lift force: " << forces.y() << '\n';
+  std::cout << "Drag coefficient: " << drag_coefficient << '\n';
+  std::cout << "Lift coefficient: " << lift_coefficient << '\n';
+
+  std::cout << "\n--- Relative errors ---\n";
+  std::cout << "Drag coefficient err: " << drag_relative_err << '\n';
+  std::cout << "Lift coefficient err: " << lift_relative_err << '\n';
+  std::cout << "Pressure difference err: " << pressure_difference_relative_err
+            << '\n';
 }

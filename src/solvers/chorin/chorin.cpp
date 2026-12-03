@@ -27,6 +27,7 @@ Chorin::Chorin(const Mesh& mesh_,
 
   dt = dt_;
   T = T_;
+  monitoring_interval = 100;
   n_steps = static_cast<int>(T_ / dt_);
 
   const auto inflow_dofs =
@@ -132,6 +133,30 @@ void Chorin::solve() {
   if (pressure_cg_solver.info() != Eigen::Success) {
     throw std::runtime_error("Pressure matrix solver initialization failed!");
   }
+
+  constexpr double tol_drag = 1e-3;
+  constexpr double tol_lift = 1e-2;
+  constexpr double tol_pressure = 1e-3;
+
+  constexpr double U_mean = 0.2;
+  constexpr double cylinder_diameter = 0.1;
+  constexpr double factor = 2.0 / (U_mean * U_mean * cylinder_diameter);
+
+  //   baseline profiling results
+  bool is_first_profile = true;
+  int stationary_hits{};
+  double prev_cd{};
+  double prev_cl{};
+  double prev_pressure_difference{};
+
+  const auto relative_difference = [](const double previous,
+                                      const double current,
+                                      const double scale_floor) {
+    const double scale = std::max(
+        {std::abs(current), std::abs(previous), std::abs(scale_floor)});
+
+    return std::abs(previous - current) / std::abs(scale);
+  };
 
   for (int i = 0; i < n_steps; i++) {
     /* 1. Solve predictor equation and obtain tentative velocity */
@@ -243,16 +268,6 @@ void Chorin::solve() {
       throw std::runtime_error("Predictor CG solve failed!");
     }
 
-    if (i == 0 || i == n_steps - 1) {
-      std::cout << "\n--- Divergence diagnostics, step " << i + 1 << " ---\n";
-
-      std::cout << "Before predictor: " << div_before << '\n';
-
-      std::cout << "Tentative velocity: " << div_tentative << '\n';
-
-      std::cout << "After correction: " << div_corrected << '\n';
-    }
-
     if (i == 0) {
       std::cout << "Corrected velocity norm: " << u.norm() << '\n';
       std::cout << "Corrected velocity max: " << u.cwiseAbs().maxCoeff()
@@ -262,17 +277,82 @@ void Chorin::solve() {
                 << predictor_cg_solver.iterations()
                 << ", estimated error: " << predictor_cg_solver.error() << '\n';
     }
+
+    /* Check against reference results */
+
+    const int curr_step = i + 1;
+    if (curr_step % monitoring_interval == 0) {
+      const double curr_time = curr_step * dt;
+
+      const Eigen::Vector2d cylinder_force =
+          compute_cylinder_forces(mesh, velocity_fe, pressure_fe, velocity_dofh,
+                                  pressure_dofh, u, p, viscosity);
+
+      const double cd = factor * cylinder_force.x();
+      const double cl = factor * cylinder_force.y();
+
+      const double pressure_difference =
+          compute_pressure_difference(mesh, pressure_dofh, p);
+
+      std::cout << "--- Stationarity diagnostics ---'\n";
+      std::cout << "Step: " << curr_step << " / " << n_steps << '\n';
+      std::cout << "Simulation time: " << curr_time << '\n';
+      std::cout << "Drag coefficient: " << cd << '\n';
+      std::cout << "Lift coefficient: " << cl << '\n';
+      std::cout << "Pressure difference: " << pressure_difference << '\n';
+
+      if (is_first_profile) {
+        prev_cd = cd;
+        prev_cl = cl;
+        prev_pressure_difference = pressure_difference;
+        is_first_profile = false;
+
+      } else {
+        const double cd_change = relative_difference(prev_cd, cd, 1.0);
+        const double cl_change = relative_difference(prev_cl, cl, 0.01);
+        const double pressure_change = relative_difference(
+            prev_pressure_difference, pressure_difference, 0.1);
+
+        std::cout << "\nChanges since previous profiling point" << '\n';
+        std::cout << "Drag relative change: " << cd_change << '\n';
+        std::cout << "Lift relative change: " << cl_change << '\n';
+        std::cout << "Pressure difference relative change: " << pressure_change
+                  << '\n';
+
+        const bool is_stationary = cd_change < tol_drag &&
+                                   cl_change < tol_lift &&
+                                   pressure_change < tol_pressure;
+
+        if (is_stationary) {
+          stationary_hits++;
+        } else {
+          stationary_hits = 0;
+        }
+
+        prev_cd = cd;
+        prev_cl = cl;
+        prev_pressure_difference = pressure_difference;
+
+        if (stationary_hits >= 5) {
+          std::cout << "========================================\n";
+          std::cout << "STATIONARY SOLUTION DETECTED\n";
+          std::cout << "========================================\n";
+
+          std::cout << "Stopping at step: " << curr_step << '\n';
+
+          std::cout << "Simulation time: " << curr_time << '\n';
+
+          std::cout << "Final drag coefficient: " << cd << '\n';
+
+          std::cout << "Final lift coefficient: " << cl << '\n';
+
+          std::cout << "Final pressure difference: " << pressure_difference
+                    << '\n';
+
+          break;
+        }
+      }
+    }
   }
-
-  const double p_front = value_at_vertex(mesh, pressure_dofh, p, 0.15, 0.20);
-
-  const double p_rear = value_at_vertex(mesh, pressure_dofh, p, 0.25, 0.20);
-
-  const double pressure_difference = p_front - p_rear;
-
-  std::cout << "\n--- DFG pressure difference ---\n";
-  std::cout << "Front pressure: " << p_front << '\n';
-  std::cout << "Rear pressure: " << p_rear << '\n';
-  std::cout << "Pressure difference: " << pressure_difference << '\n';
 }
 }  // namespace nsfem::solvers

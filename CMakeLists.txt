@@ -48,10 +48,11 @@ add_library(fem
 	src/FEM/assemble/asm_stokes.cpp
 	src/FEM/assemble/build_block_diagonal_matrix.cpp
 
-
 	src/FEM/quadrature/quadrature.cpp
 
 	src/FEM/convergence/convergence.cpp
+
+	src/FEM/postprocessing/postprocessing.cpp
 
 	src/linalg/conjugate_gradient.cpp
 	src/solvers/heat_eq/heat_eq.cpp
@@ -69,10 +70,11 @@ target_include_directories(fem PUBLIC
 target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
 
 target_compile_options(fem PUBLIC -Wall -Wextra)
+target_compile_options(fem PUBLIC -O3 -march=native)
 
-add_executable(main src/main.cpp)
+add_executable(nsfem src/main.cpp)
 
-target_link_libraries(main PRIVATE fem)
+target_link_libraries(nsfem PRIVATE fem)
 
 add_executable(tests 
 	tests/mapping/mapping_test.cpp 

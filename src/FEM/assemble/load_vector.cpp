@@ -39,6 +39,24 @@ VectorXd asm_global_vec(const Mesh& mesh,
 
   VectorXd gl_vector = VectorXd::Zero(global_ndofs);
 
+  /* Determine the geometric element's type from the mesh elements. This assumes
+  that:
+  - All computational triangular elements are the same type ( for example
+  Triangle3)
+  */
+  nsfem::mesh::ElementType el_type{};
+
+  for (std::size_t e = 0; e < mesh.elements.size(); e++) {
+    const Element& element = mesh.elements.at(e);
+
+    if (is_triangle_type(element.type)) {
+      el_type = element.type;
+      break;
+    }
+  }
+
+  const auto fe_geo = FE::build_geo_type(el_type);
+
   for (std::size_t e = 0; e < mesh.elements.size(); e++) {
     const Element& element = mesh.elements.at(e);
 
@@ -47,7 +65,6 @@ VectorXd asm_global_vec(const Mesh& mesh,
 
     const auto el_nodes = get_element_nodes(element, mesh);
     const auto el_dofs = dofh.get_element_dof_indices(e);
-    const auto fe_geo = FE::build_geo_type(element.type);
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 
     VectorXd lv = gen_local_vec(mapping, func, fe, t);

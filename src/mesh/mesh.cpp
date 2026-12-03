@@ -181,6 +181,21 @@ std::vector<bool> get_physical_group_dofs_v(
   return belongs_to_groups;
 }
 
+/* Check if element belongs to specified physical group */
+bool belongs_to_physical_group(const Mesh& mesh,
+                               const Element& element,
+                               const std::string& group_name) {
+  for (const int tag : element.physical_tags) {
+    const auto it = mesh.physical_groups.find({element.dim, tag});
+
+    if (it != mesh.physical_groups.end() && it->second == group_name) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 std::vector<double> get_dirichlet_values(const Mesh& mesh,
                                          const nsfem::fem::FE& fe,
                                          const nsfem::fem::DOFHandler& dofh,

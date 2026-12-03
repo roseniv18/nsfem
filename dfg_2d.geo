@@ -78,8 +78,8 @@ Physical Surface("Domain", 201) = {1};
 // Mesh settings
 // ====================
 
-Mesh.ElementOrder = 1;
-Mesh.SecondOrderIncomplete = 0;
+Mesh.ElementOrder = 2;
+Mesh.HighOrderOptimize = 2;
 
 // Generate mesh
 Mesh 2;

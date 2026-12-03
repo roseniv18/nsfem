@@ -8,6 +8,7 @@
 #include "FEM/convergence/convergence.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
+#include "FEM/postprocessing/postprocessing.h"
 #include "helpers/helpers.h"
 #include "mesh/mesh.h"
 
@@ -18,6 +19,8 @@ using nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func;
 using nsfem::fem::FE, nsfem::fem::DOFHandler;
 using nsfem::mesh::Mesh, nsfem::mesh::get_physical_group_dofs,
     nsfem::mesh::get_dirichlet_values;
+using nsfem::postprocessing::compute_pressure_difference,
+    nsfem::postprocessing::compute_cylinder_forces;
 using SparseMatrix = Eigen::SparseMatrix<double>;
 
 class Chorin {
@@ -60,6 +63,7 @@ class Chorin {
 
   double dt{};
   double T{};
+  int monitoring_interval{};
   double viscosity{};
   int n_steps{};
 };

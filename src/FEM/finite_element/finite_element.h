@@ -24,6 +24,12 @@ enum class FEType { P1, P2 };
  */
 class FE {
  public:
+  /* This prevents undefined behaviour (and ultimately memory leaks) when
+   * attempting to delete objects of type P1_FE, P2_FE via the base pointer *FE.
+   * Examples throughout the code are found in the local matrix assembly
+   * functions. */
+  virtual ~FE() = default;
+
   // Type of finite element
   FEType type;
   // Build finite element object of given type

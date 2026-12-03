@@ -22,8 +22,8 @@ namespace nsfem::mesh {
 
 enum class ElementType {
   Line2,
-  Triangle3,
   Line3,
+  Triangle3,
   Triangle6,
   Triangle9,
   Triangle10,
@@ -113,6 +113,11 @@ std::vector<bool> get_physical_group_dofs_v(
     const Mesh& mesh,
     const nsfem::fem::DOFHandler& dofh,
     const std::vector<std::string>& groups);
+
+/* Check if element belongs to specified physical group */
+bool belongs_to_physical_group(const Mesh& mesh,
+                               const Element& element,
+                               const std::string& name);
 
 // get values of function at dirichlet nodes
 // scalar value
