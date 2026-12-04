@@ -45,6 +45,8 @@ Chorin::Chorin(const Mesh& mesh_,
       std::count(inflow_dofs.begin(), inflow_dofs.end(), true);
 
   std::cout << "\n--- Chorin initialization ---\n";
+  std::cout << "Velocity DOFs: " << velocity_dofh.get_global_ndofs() << '\n';
+  std::cout << "Pressure DOFs: " << pressure_dofh.get_global_ndofs() << '\n';
   std::cout << "Scalar inlet DOFs: " << inlet_count << '\n';
   std::cout << "Initial velocity norm: " << u_initial_.norm() << '\n';
   std::cout << "Initial max |ux|: " << u_initial_.head(nv).cwiseAbs().maxCoeff()
@@ -265,7 +267,7 @@ void Chorin::solve() {
     }
 
     if (predictor_cg_solver.info() != Eigen::Success) {
-      throw std::runtime_error("Predictor CG solve failed!");
+      throw std::runtime_error("Corrector CG solve failed!");
     }
 
     if (i == 0) {

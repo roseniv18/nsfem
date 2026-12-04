@@ -100,7 +100,7 @@ int main() {
   const auto start = std::chrono::high_resolution_clock::now();
 
   const double T = 15.0;
-  const double dt = 0.001;
+  const double dt = 0.0005;
 
   solve_chorin(dfg_mesh, velocity_fe, pressure_fe, dfg_velocity_dofh,
                dfg_pressure_dofh, dt, T, 0.001);
@@ -277,9 +277,7 @@ void solve_chorin(const Mesh& mesh,
   std::cout << "Chorin solution diagnostics\n";
 
   std::cout << "Velocity vector size: " << chorin_u.size() << '\n';
-  std::cout << "Velocity DOFs: " << velocity_dofh.get_global_ndofs() << '\n';
   std::cout << "Pressure vector size: " << chorin_p.size() << '\n';
-  std::cout << "Pressure DOFs: " << pressure_dofh.get_global_ndofs() << '\n';
 
   std::cout << "Maximum absolute velocity coefficient: "
             << chorin_u.cwiseAbs().maxCoeff() << '\n';

@@ -12,8 +12,8 @@ yc 		= 0.2;
 R 		= 0.05;
 
 // Initial mesh sizes
-lc		= 0.025;
-lc_cyl 	= 0.01;
+lc		= 0.01;
+lc_cyl 	= 0.0075;
 
 // ====================
 // Outer rectangle
