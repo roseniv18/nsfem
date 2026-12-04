@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <gmsh.h>
+
 #include "FEM/convergence/convergence.h"
 #include "FEM/finite_element/P1_element.h"
 #include "FEM/finite_element/P2_element.h"
@@ -44,6 +46,10 @@ int main() {
   // --------------------------------------------------------------------------
   // Read mesh
   // --------------------------------------------------------------------------
+
+  gmsh::initialize();
+
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
 
   Mesh mesh = nsfem::parser::read_mesh("square.msh");
 
@@ -87,6 +93,8 @@ int main() {
   // --------------------------------------------------------------------------
   // Chorin (P2/P1 Taylor Hood)
   // --------------------------------------------------------------------------
+  nsfem::mesh::create_dfg_mesh(0.01, 2, "dfg_2d.msh");
+
   Mesh dfg_mesh = nsfem::parser::read_mesh("dfg_2d.msh");
 
   build_unique_edges_list(dfg_mesh);
@@ -112,6 +120,8 @@ int main() {
 
   std::cout << "Chorin solver took " << chorin_duraition
             << " seconds for T: " << T << " and dt: " << dt << '\n';
+
+  gmsh::finalize();
 
   return 0;
 }

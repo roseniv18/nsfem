@@ -6,6 +6,131 @@
 #include "FEM/mapping/fe_mapping.h"
 
 namespace nsfem::mesh {
+void create_unit_square_mesh(const double h,
+                             const int element_order,
+                             const std::string& filename) {
+  if (h <= 0.0)
+    throw std::invalid_argument(
+        "Cannot initialize mesh with non-positive step size!");
+
+  if (element_order < 1 || element_order > 2)
+    throw std::invalid_argument(
+        "Please specify a correct element order (1, 2, 3) for the mesh!");
+
+  gmsh::model::add("unit_square");
+
+  // points
+  const int p1 = gmsh::model::geo::addPoint(0.0, 0.0, 0.0, h, 1);
+  const int p2 = gmsh::model::geo::addPoint(1.0, 0.0, 0.0, h, 2);
+  const int p3 = gmsh::model::geo::addPoint(1.0, 1.0, 0.0, h, 3);
+  const int p4 = gmsh::model::geo::addPoint(0.0, 1.0, 0.0, h, 4);
+
+  // lines
+  const int bottom = gmsh::model::geo::addLine(p1, p2, 1);
+  const int right = gmsh::model::geo::addLine(p2, p3, 2);
+  const int top = gmsh::model::geo::addLine(p3, p4, 3);
+  const int left = gmsh::model::geo::addLine(p4, p1, 4);
+
+  // surface
+  const int loop =
+      gmsh::model::geo::addCurveLoop({bottom, right, top, left}, 1);
+  const int surface = gmsh::model::geo::addPlaneSurface({loop}, 1);
+
+  gmsh::model::geo::synchronize();
+
+  // physical groups
+  gmsh::model::addPhysicalGroup(1, {bottom}, -1, "Bottom");
+  gmsh::model::addPhysicalGroup(1, {right}, -1, "Right");
+  gmsh::model::addPhysicalGroup(1, {top}, -1, "Top");
+  gmsh::model::addPhysicalGroup(1, {left}, -1, "Left");
+  gmsh::model::addPhysicalGroup(1, {bottom, right, top, left}, -1, "Dirichlet");
+  gmsh::model::addPhysicalGroup(2, {surface}, -1, "Domain");
+
+  // mesh options
+  gmsh::option::setNumber("Mesh.ElementOrder", element_order);
+
+  if (element_order > 1)
+    gmsh::option::setNumber("Mesh.HighOrderOptimize", 2);
+
+  gmsh::model::mesh::generate(2);
+
+  gmsh::write(filename);
+}
+
+void create_dfg_mesh(const double h,
+                     const int element_order,
+                     const std::string& filename) {
+  if (h <= 0.0)
+    throw std::invalid_argument(
+        "Cannot initialize mesh with non-positive step size!");
+
+  if (element_order < 1 || element_order > 2)
+    throw std::invalid_argument(
+        "Please specify a correct element order (1, 2, 3) for the mesh!");
+
+  // set DFG geometry constants
+  constexpr double L = 2.2;
+  constexpr double H = 0.41;
+  constexpr double xc = 0.2;
+  constexpr double yc = 0.2;
+  constexpr double R = 0.05;
+
+  gmsh::model::add("dfg_mesh");
+
+  // points
+  const int p1 = gmsh::model::geo::addPoint(0.0, 0.0, 0.0, h, 1);
+  const int p2 = gmsh::model::geo::addPoint(L, 0.0, 0.0, h, 2);
+  const int p3 = gmsh::model::geo::addPoint(L, H, 0.0, h, 3);
+  const int p4 = gmsh::model::geo::addPoint(0.0, H, 0.0, h, 4);
+
+  // lines
+  const int bottom = gmsh::model::geo::addLine(p1, p2, 1);
+  const int right = gmsh::model::geo::addLine(p2, p3, 2);
+  const int top = gmsh::model::geo::addLine(p3, p4, 3);
+  const int left = gmsh::model::geo::addLine(p4, p1, 4);
+
+  // outer loop
+  const int loop =
+      gmsh::model::geo::addCurveLoop({bottom, right, top, left}, 1);
+
+  // cylinder
+  const int p5 = gmsh::model::geo::addPoint(xc, yc, 0.0, h, 5);
+  const int p6 = gmsh::model::geo::addPoint(xc - R, yc, 0, h, 6);
+  const int p7 = gmsh::model::geo::addPoint(xc, yc - R, 0, h, 7);
+  const int p8 = gmsh::model::geo::addPoint(xc + R, yc, 0, h, 8);
+  const int p9 = gmsh::model::geo::addPoint(xc, yc + R, 0, h, 9);
+
+  const int c1 = gmsh::model::geo::addCircleArc(p6, p5, p7, 5);
+  const int c2 = gmsh::model::geo::addCircleArc(p7, p5, p8, 6);
+  const int c3 = gmsh::model::geo::addCircleArc(p8, p5, p9, 7);
+  const int c4 = gmsh::model::geo::addCircleArc(p9, p5, p6, 8);
+
+  const int inner_loop =
+      gmsh::model::geo::addCurveLoop({-c4, -c3, -c2, -c1}, 2);
+
+  // fluid domain
+  const int surface = gmsh::model::geo::addPlaneSurface({loop, inner_loop}, 1);
+
+  gmsh::model::geo::synchronize();
+
+  // physical groups
+  gmsh::model::addPhysicalGroup(1, {bottom, top}, 101, "Walls");
+  gmsh::model::addPhysicalGroup(1, {right}, 102, "Outlet");
+  gmsh::model::addPhysicalGroup(1, {left}, 103, "Inlet");
+  gmsh::model::addPhysicalGroup(1, {c1, c2, c3, c4}, 104, "Cylinder");
+  gmsh::model::addPhysicalGroup(2, {surface}, 201, "Domain");
+
+  // mesh options
+  gmsh::option::setNumber("Mesh.ElementOrder", element_order);
+
+  if (element_order > 1)
+    gmsh::option::setNumber("Mesh.HighOrderOptimize", 2);
+
+  gmsh::model::mesh::generate(2);
+
+  gmsh::write(filename);
+}
+
 std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh) {
   std::vector<Node> nodes{};
   nodes.reserve(element.node_ids.size());

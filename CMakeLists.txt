@@ -72,6 +72,14 @@ target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
 target_compile_options(fem PUBLIC -Wall -Wextra)
 target_compile_options(fem PUBLIC -O3 -march=native)
 
+# GMSH SDK Directory
+set(GMSH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../gmsh-4.15.2-Linux64-sdk")
+target_include_directories(fem PUBLIC "${GMSH_DIR}/include")
+target_link_directories(fem PUBLIC "${GMSH_DIR}/lib")
+target_link_libraries(fem PUBLIC gmsh)
+message(STATUS "Gmsh directory: ${GMSH_DIR}")
+message(STATUS "Gmsh include directory: ${GMSH_DIR}/include")
+
 add_executable(nsfem src/main.cpp)
 
 target_link_libraries(nsfem PRIVATE fem)

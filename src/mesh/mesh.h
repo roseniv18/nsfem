@@ -7,7 +7,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+
 #include "math/function.h"
+
+#include <gmsh.h>
 
 namespace nsfem::fem {
 class FE;
@@ -86,6 +89,14 @@ struct Mesh {
   //   key->name map
   std::map<PhysicalGroupKey, std::string> physical_groups;
 };
+
+void create_unit_square_mesh(const double h,
+                             const int element_order,
+                             const std::string& filename);
+
+void create_dfg_mesh(const double h,
+                     const int element_order,
+                     const std::string& filename);
 
 // get the nodes of an element
 std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh);
