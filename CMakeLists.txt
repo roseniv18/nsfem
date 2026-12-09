@@ -10,15 +10,15 @@ include(FetchContent)
 include(GoogleTest)
 
 FetchContent_Declare(
-	googletest
-	URL https://github.com/google/googletest/archive/d94a7326e97c9d564950e36c48ac402ba4933985.zip
+googletest
+URL https://github.com/google/googletest/archive/d94a7326e97c9d564950e36c48ac402ba4933985.zip
 )
 
 FetchContent_MakeAvailable(googletest)
 
 FetchContent_Declare(
-	eigen
-	URL https://gitlab.com/libeigen/eigen/-/archive/5.0.0/eigen-5.0.0.tar.gz
+eigen
+URL https://gitlab.com/libeigen/eigen/-/archive/5.0.0/eigen-5.0.0.tar.gz
 )
 
 FetchContent_MakeAvailable(eigen)
@@ -63,17 +63,19 @@ add_library(fem
 )
 
 target_include_directories(fem PUBLIC 
-	${CMAKE_CURRENT_SOURCE_DIR}/src 
-	${eigen_SOURCE_DIR}
+${CMAKE_CURRENT_SOURCE_DIR}/src 
+${eigen_SOURCE_DIR}
 )
 
 target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
 
-target_compile_options(fem PUBLIC -Wall -Wextra)
+# target_compile_options(fem PUBLIC -Wall -Wextra)
 target_compile_options(fem PUBLIC -O3 -march=native)
 
 # GMSH SDK Directory
 set(GMSH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../gmsh-4.15.2-Linux64-sdk")
+target_include_directories(fem BEFORE PUBLIC
+ "${CMAKE_CURRENT_SOURCE_DIR}/third_party/gmsh_cwrap")
 target_include_directories(fem PUBLIC "${GMSH_DIR}/include")
 target_link_directories(fem PUBLIC "${GMSH_DIR}/lib")
 target_link_libraries(fem PUBLIC gmsh)
@@ -113,4 +115,3 @@ add_executable(tests
 target_link_libraries(tests PRIVATE fem GTest::gtest_main)
 
 gtest_discover_tests(tests)
-

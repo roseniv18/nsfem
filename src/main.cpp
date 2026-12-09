@@ -21,112 +21,86 @@
 
 using Eigen::VectorXd;
 
-void solve_poisson(const Mesh& mesh, const FE& fe, const DOFHandler& dofh);
-void solve_heat_eq(const Mesh& mesh,
-                   const FE& fe,
-                   const DOFHandler& dofh,
-                   const double dt,
-                   const double T);
-void solve_stokes(const Mesh& mesh,
-                  const FE& velocity_fe,
-                  const FE& pressure_fe,
-                  const DOFHandler& velocity_dofh,
-                  const DOFHandler& pressure_dofh,
-                  const double viscosity);
-void solve_chorin(const Mesh& mesh,
-                  const FE& velocity_fe,
-                  const FE& pressure_fe,
-                  const DOFHandler& velocity_dofh,
-                  const DOFHandler& pressure_dofh,
-                  const double dt,
-                  const double T,
-                  const double viscosity);
+void solve_poisson();
+void solve_heat_eq(const double dt, const double T);
+void solve_stokes(const double viscosity);
+void solve_chorin();
 
-int main() {
-  // --------------------------------------------------------------------------
-  // Read mesh
-  // --------------------------------------------------------------------------
+int main(int argc, char** argv) {
+  constexpr std::array<std::string_view, 6> valid_modes{
+      "poisson", "heateq", "stokes", "chorin", "benchmark", "convergence"};
+
+  std::string mode{};
+
+  for (int i = 1; i < argc; i++) {
+    if (argv[i] == std::string_view{"-m"}) {
+      if (i + 1 < argc)
+        mode = argv[i + 1];
+
+      else {
+        std::cerr << "Error: -m requires an argument!" << '\n';
+        return 1;
+      }
+    }
+  }
+
+  if (mode.empty()) {
+    std::cerr << "Error: No mode specified! (use -m <mode>)" << '\n';
+    std::cout << "Supported modes are: " << '\n';
+
+    for (int i = 0; i < valid_modes.size(); i++) {
+      std::cout << valid_modes[i] << '\n';
+    }
+
+    return 1;
+  }
 
   gmsh::initialize();
 
-  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+  if (mode == "poisson") {
+    solve_poisson();
+  } else if (mode == "heateq") {
+    solve_heat_eq(0.01, 1.0);
+  } else if (mode == "stokes") {
+    solve_stokes(1.0);
+  } else if (mode == "chorin") {
+    solve_chorin();
+  } else if (mode == "benchmark") {
+  } else if (mode == "convergence") {
+    const auto start = std::chrono::high_resolution_clock::now();
 
-  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+    nsfem::convergence::Convergence convergence_dfg;
 
-  //   nsfem::parser::print_mesh(mesh);
+    convergence_dfg.print_results();
+    convergence_dfg.print_errors();
+    convergence_dfg.print_convergences();
 
-  build_unique_edges_list(mesh);
+    const auto end = std::chrono::high_resolution_clock::now();
 
-  //   std::cout << "Number of elements: " << mesh.elements.size() << '\n';
-  //   std::cout << "Number of unique edges: " << mesh.unique_edges.size() <<
-  //   '\n'; std::cout << "Edge ids of element 213: "
-  //             << mesh.elements.at(213).edge_ids.at(0) << " "
-  //             << mesh.elements.at(213).edge_ids.at(1) << " "
-  //             << mesh.elements.at(213).edge_ids.at(2) << '\n';
+    const auto study_duration =
+        std::chrono::duration_cast<std::chrono::seconds>(end - start);
 
-  //
-
-  const nsfem::fem::P2_FE poisson_fe;
-  const nsfem::fem::P2_FE velocity_fe;
-  const nsfem::fem::P1_FE pressure_fe;
-
-  const DOFHandler poisson_dofh(mesh, poisson_fe);
-  const DOFHandler velocity_dofh(mesh, velocity_fe);
-  const DOFHandler pressure_dofh(mesh, pressure_fe);
-
-  // --------------------------------------------------------------------------
-  // Poisson
-  // --------------------------------------------------------------------------
-  solve_poisson(mesh, poisson_fe, poisson_dofh);
-
-  // --------------------------------------------------------------------------
-  // Heat equation
-  // --------------------------------------------------------------------------
-  solve_heat_eq(mesh, poisson_fe, poisson_dofh, 0.01, 1.0);
-
-  // --------------------------------------------------------------------------
-  // Stokes equation (P2/P1 Taylor Hood)
-  // --------------------------------------------------------------------------
-  solve_stokes(mesh, velocity_fe, pressure_fe, velocity_dofh, pressure_dofh,
-               1.0);
-
-  // --------------------------------------------------------------------------
-  // Chorin (P2/P1 Taylor Hood)
-  // --------------------------------------------------------------------------
-  nsfem::mesh::create_dfg_mesh(0.01, 2, "dfg_2d.msh");
-
-  Mesh dfg_mesh = nsfem::parser::read_mesh("dfg_2d.msh");
-
-  build_unique_edges_list(dfg_mesh);
-
-  std::cout << "\n--- DFG mesh ---\n";
-  //   nsfem::parser::print_mesh(dfg_mesh);
-
-  const DOFHandler dfg_velocity_dofh(dfg_mesh, velocity_fe);
-  const DOFHandler dfg_pressure_dofh(dfg_mesh, pressure_fe);
-
-  const auto start = std::chrono::high_resolution_clock::now();
-
-  const double T = 15.0;
-  const double dt = 0.0005;
-
-  solve_chorin(dfg_mesh, velocity_fe, pressure_fe, dfg_velocity_dofh,
-               dfg_pressure_dofh, dt, T, 0.001);
-
-  const auto end = std::chrono::high_resolution_clock::now();
-
-  const auto chorin_duraition =
-      std::chrono::duration_cast<std::chrono::seconds>(end - start);
-
-  std::cout << "Chorin solver took " << chorin_duraition
-            << " seconds for T: " << T << " and dt: " << dt << '\n';
+    std::cout << "Convergence study for Chorin took " << study_duration << " s"
+              << '\n';
+  } else {
+    std::cerr << "Invalid mode specified!" << '\n';
+    return 1;
+  }
 
   gmsh::finalize();
-
   return 0;
 }
 
-void solve_poisson(const Mesh& mesh, const FE& fe, const DOFHandler& dofh) {
+void solve_poisson() {
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+
+  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+  build_unique_edges_list(mesh);
+
+  const nsfem::fem::P2_FE fe;
+
+  const DOFHandler dofh(mesh, fe);
+
   std::cout << "========================================\n";
   std::cout << "Poisson equation\n";
   std::cout << "========================================\n";
@@ -166,11 +140,16 @@ void solve_poisson(const Mesh& mesh, const FE& fe, const DOFHandler& dofh) {
   std::cout << "FEM max = " << *poisson_max_it << '\n';
 }
 
-void solve_heat_eq(const Mesh& mesh,
-                   const FE& fe,
-                   const DOFHandler& dofh,
-                   const double dt,
-                   const double T) {
+void solve_heat_eq(const double dt, const double T) {
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+
+  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+  build_unique_edges_list(mesh);
+
+  const nsfem::fem::P2_FE fe;
+
+  const DOFHandler dofh(mesh, fe);
+
   std::cout << "\n========================================\n";
   std::cout << "Heat equation\n";
   std::cout << "========================================\n";
@@ -188,12 +167,18 @@ void solve_heat_eq(const Mesh& mesh,
             << '\n';
 }
 
-void solve_stokes(const Mesh& mesh,
-                  const FE& velocity_fe,
-                  const FE& pressure_fe,
-                  const DOFHandler& velocity_dofh,
-                  const DOFHandler& pressure_dofh,
-                  const double viscosity) {
+void solve_stokes(const double viscosity) {
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+
+  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+  build_unique_edges_list(mesh);
+
+  const nsfem::fem::P2_FE velocity_fe;
+  const nsfem::fem::P1_FE pressure_fe;
+
+  const DOFHandler velocity_dofh(mesh, velocity_fe);
+  const DOFHandler pressure_dofh(mesh, pressure_fe);
+
   nsfem::solvers::Stokes stokes(mesh, velocity_fe, pressure_fe, velocity_dofh,
                                 pressure_dofh, nsfem::convergence::stokes_func,
                                 nsfem::convergence::stokes_dir_func, viscosity);
@@ -257,86 +242,31 @@ void solve_stokes(const Mesh& mesh,
   std::cout << "P1 Pressure: O(h^2)" << '\n';
 }
 
-void solve_chorin(const Mesh& mesh,
-                  const FE& velocity_fe,
-                  const FE& pressure_fe,
-                  const DOFHandler& velocity_dofh,
-                  const DOFHandler& pressure_dofh,
-                  const double dt,
-                  const double T,
-                  const double viscosity) {
-  std::cout << "\n========================================\n";
-  std::cout << "Navier-Stokes Chorin Solver\n";
-  std::cout << "========================================\n";
+void solve_chorin() {
+  Mesh dfg_mesh = nsfem::parser::read_mesh("dfg_00125.msh");
+  build_unique_edges_list(dfg_mesh);
 
-  nsfem::solvers::Chorin chorin(mesh, velocity_fe, pressure_fe, velocity_dofh,
-                                pressure_dofh, dt, T,
-                                nsfem::convergence::ns_u_dir_func,
-                                nsfem::convergence::ns_p_dir_func, viscosity);
+  const nsfem::fem::P2_FE velocity_fe;
+  const nsfem::fem::P1_FE pressure_fe;
+
+  const DOFHandler dfg_velocity_dofh(dfg_mesh, velocity_fe);
+  const DOFHandler dfg_pressure_dofh(dfg_mesh, pressure_fe);
+
+  const nsfem::fem::P2_FE dfg_velocity_fe;
+  const nsfem::fem::P1_FE dfg_pressure_fe;
+
+  // max time
+  const double T = 9.0;
+
+  //   timestep
+  const double dt = nsfem::solvers::Chorin::find_max_cfl_timestep(
+      dfg_mesh, nsfem::postprocessing::viscosity, nsfem::postprocessing::Umax,
+      0.85);
+
+  nsfem::solvers::Chorin chorin(
+      dfg_mesh, dfg_velocity_fe, dfg_pressure_fe, dfg_velocity_dofh,
+      dfg_pressure_dofh, dt, T, nsfem::convergence::ns_u_dir_func,
+      nsfem::convergence::ns_p_dir_func, nsfem::postprocessing::viscosity);
 
   chorin.solve();
-
-  const VectorXd chorin_u = chorin.get_velocity();
-  const VectorXd chorin_p = chorin.get_pressure();
-
-  if (!chorin_u.allFinite() || !chorin_p.allFinite()) {
-    throw std::runtime_error("Chorin produced non-finite solution values!");
-  }
-
-  std::cout << "----------\n";
-  std::cout << "Chorin solution diagnostics\n";
-
-  std::cout << "Velocity vector size: " << chorin_u.size() << '\n';
-  std::cout << "Pressure vector size: " << chorin_p.size() << '\n';
-
-  std::cout << "Maximum absolute velocity coefficient: "
-            << chorin_u.cwiseAbs().maxCoeff() << '\n';
-
-  std::cout << "Pressure range: [" << chorin_p.minCoeff() << ", "
-            << chorin_p.maxCoeff() << "]\n";
-
-  const Eigen::Vector2d forces = nsfem::postprocessing::compute_cylinder_forces(
-      mesh, velocity_fe, pressure_fe, velocity_dofh, pressure_dofh, chorin_u,
-      chorin_p, viscosity);
-
-  const double pressure_difference =
-      nsfem::postprocessing::compute_pressure_difference(mesh, pressure_dofh,
-                                                         chorin_p);
-
-  constexpr double rho = 1.0;
-  constexpr double U_mean = 0.2;
-  constexpr double D = 0.1;
-
-  const double factor = 2.0 / (rho * U_mean * U_mean * D);
-
-  const double drag_coefficient = factor * forces.x();
-  const double lift_coefficient = factor * forces.y();
-
-  constexpr double ref_drag_coefficient = 5.57953523384;
-  constexpr double ref_lift_coefficient = 0.010618948146;
-  constexpr double ref_pressure_difference = 0.11752016697;
-
-  const double drag_relative_err =
-      std::abs(drag_coefficient - ref_drag_coefficient) /
-      std::abs(ref_drag_coefficient);
-
-  const double lift_relative_err =
-      std::abs(lift_coefficient - ref_lift_coefficient) /
-      std::abs(ref_lift_coefficient);
-
-  const double pressure_difference_relative_err =
-      std::abs(pressure_difference - ref_pressure_difference) /
-      std::abs(ref_pressure_difference);
-
-  std::cout << "\n--- Cylinder forces ---\n";
-  std::cout << "Drag force: " << forces.x() << '\n';
-  std::cout << "Lift force: " << forces.y() << '\n';
-  std::cout << "Drag coefficient: " << drag_coefficient << '\n';
-  std::cout << "Lift coefficient: " << lift_coefficient << '\n';
-
-  std::cout << "\n--- Relative errors ---\n";
-  std::cout << "Drag coefficient err: " << drag_relative_err << '\n';
-  std::cout << "Lift coefficient err: " << lift_relative_err << '\n';
-  std::cout << "Pressure difference err: " << pressure_difference_relative_err
-            << '\n';
 }

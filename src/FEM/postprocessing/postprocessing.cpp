@@ -17,10 +17,10 @@ double compute_pressure_difference(const Mesh& mesh,
 
   const double pressure_difference = p_front - p_rear;
 
-  std::cout << "\n--- DFG pressure difference ---\n";
-  std::cout << "Front pressure: " << p_front << '\n';
-  std::cout << "Rear pressure: " << p_rear << '\n';
-  std::cout << "Pressure difference: " << pressure_difference << '\n';
+  //   std::cout << "\n--- DFG pressure difference ---\n";
+  //   std::cout << "Front pressure: " << p_front << '\n';
+  //   std::cout << "Rear pressure: " << p_rear << '\n';
+  //   std::cout << "Pressure difference: " << pressure_difference << '\n';
 
   return pressure_difference;
 }
@@ -394,6 +394,83 @@ Eigen::Vector2d compute_cylinder_forces(const Mesh& mesh,
     throw std::runtime_error("No cylinder boundary edges were found.");
 
   return force;
+}
+
+DFGResults analyze(const Mesh& mesh,
+                   const FE& velocity_fe,
+                   const FE& pressure_fe,
+                   const DOFHandler& velocity_dofh,
+                   const DOFHandler& pressure_dofh,
+                   const VectorXd& chorin_u,
+                   const VectorXd& chorin_p,
+                   const double viscosity) {
+  if (!chorin_u.allFinite() || !chorin_p.allFinite()) {
+    throw std::runtime_error("Chorin produced non-finite solution values!");
+  }
+
+  std::cout << "----------\n";
+  std::cout << "Chorin solution diagnostics\n";
+
+  std::cout << "Velocity vector size: " << chorin_u.size() << '\n';
+  std::cout << "Pressure vector size: " << chorin_p.size() << '\n';
+
+  std::cout << "Maximum absolute velocity coefficient: "
+            << chorin_u.cwiseAbs().maxCoeff() << '\n';
+
+  std::cout << "Pressure range: [" << chorin_p.minCoeff() << ", "
+            << chorin_p.maxCoeff() << "]\n";
+
+  const Eigen::Vector2d forces =
+      compute_cylinder_forces(mesh, velocity_fe, pressure_fe, velocity_dofh,
+                              pressure_dofh, chorin_u, chorin_p, viscosity);
+
+  const double pressure_difference =
+      compute_pressure_difference(mesh, pressure_dofh, chorin_p);
+
+  const double drag_coefficient = factor * forces.x();
+  const double lift_coefficient = factor * forces.y();
+
+  std::cout << "\n--- Cylinder forces ---\n";
+  std::cout << "Drag force: " << forces.x() << '\n';
+  std::cout << "Lift force: " << forces.y() << '\n';
+  std::cout << "Drag coefficient: " << drag_coefficient << '\n';
+  std::cout << "Lift coefficient: " << lift_coefficient << '\n';
+
+  DFGResults results;
+
+  results.drag_force = forces.x();
+  results.lift_force = forces.y();
+
+  results.drag_coefficient = factor * forces.x();
+  results.lift_coefficient = factor * forces.y();
+
+  results.pressure_difference = pressure_difference;
+
+  return results;
+}
+
+DFGErrors get_dfg_errors(const DFGResults& results) {
+  DFGErrors errors;
+
+  errors.drag_relative_err =
+      std::abs(results.drag_coefficient - ref_drag_coefficient) /
+      std::abs(ref_drag_coefficient);
+
+  errors.lift_relative_err =
+      std::abs(results.lift_coefficient - ref_lift_coefficient) /
+      std::abs(ref_lift_coefficient);
+
+  errors.pressure_difference_relative_err =
+      std::abs(results.pressure_difference - ref_pressure_difference) /
+      std::abs(ref_pressure_difference);
+
+  std::cout << "\n--- Relative errors ---\n";
+  std::cout << "Drag coefficient err: " << errors.drag_relative_err << '\n';
+  std::cout << "Lift coefficient err: " << errors.lift_relative_err << '\n';
+  std::cout << "Pressure difference err: "
+            << errors.pressure_difference_relative_err << '\n';
+
+  return errors;
 }
 
 }  // namespace nsfem::postprocessing

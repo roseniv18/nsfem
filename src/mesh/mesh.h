@@ -8,9 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include "math/function.h"
-
 #include <gmsh.h>
+
+#include "FEM/mapping/phys_node.h"
+#include "math/function.h"
 
 namespace nsfem::fem {
 class FE;
@@ -97,6 +98,10 @@ void create_unit_square_mesh(const double h,
 void create_dfg_mesh(const double h,
                      const int element_order,
                      const std::string& filename);
+
+double triangle_inradius(const Node& a, const Node& b, const Node& c);
+
+double find_min_inradius(const Mesh& mesh);
 
 // get the nodes of an element
 std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh);

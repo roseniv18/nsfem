@@ -27,7 +27,8 @@ Chorin::Chorin(const Mesh& mesh_,
 
   dt = dt_;
   T = T_;
-  monitoring_interval = 100;
+  //   monitor every 0.25s of simulation time
+  monitoring_interval = 0.25;
   n_steps = static_cast<int>(T_ / dt_);
 
   const auto inflow_dofs =
@@ -44,21 +45,26 @@ Chorin::Chorin(const Mesh& mesh_,
   const auto inlet_count =
       std::count(inflow_dofs.begin(), inflow_dofs.end(), true);
 
-  std::cout << "\n--- Chorin initialization ---\n";
-  std::cout << "Velocity DOFs: " << velocity_dofh.get_global_ndofs() << '\n';
-  std::cout << "Pressure DOFs: " << pressure_dofh.get_global_ndofs() << '\n';
-  std::cout << "Scalar inlet DOFs: " << inlet_count << '\n';
-  std::cout << "Initial velocity norm: " << u_initial_.norm() << '\n';
-  std::cout << "Initial max |ux|: " << u_initial_.head(nv).cwiseAbs().maxCoeff()
-            << '\n';
-  std::cout << "Initial max |uy|: " << u_initial_.tail(nv).cwiseAbs().maxCoeff()
-            << '\n';
+  //   std::cout << "\n--- Chorin initialization ---\n";
+  //   std::cout << "Velocity DOFs: " << velocity_dofh.get_global_ndofs() <<
+  //   '\n'; std::cout << "Pressure DOFs: " << pressure_dofh.get_global_ndofs()
+  //   << '\n'; std::cout << "Scalar inlet DOFs: " << inlet_count << '\n';
+  //   std::cout << "Initial velocity norm: " << u_initial_.norm() << '\n';
+  //   std::cout << "Initial max |ux|: " <<
+  //   u_initial_.head(nv).cwiseAbs().maxCoeff()
+  //             << '\n';
+  //   std::cout << "Initial max |uy|: " <<
+  //   u_initial_.tail(nv).cwiseAbs().maxCoeff()
+  //             << '\n';
 
   u_initial = u_initial_;
   u = u_initial_;
 }
 
 void Chorin::solve() {
+  if (mesh.nodes.empty() || mesh.elements.empty())
+    throw std::runtime_error("Mesh parsing failed: empty mesh.");
+
   // Assemble matrices
   // Velocity mass matrix
   SparseMatrix M = asm_mass_matrix(mesh, velocity_fe, velocity_dofh);
@@ -181,37 +187,39 @@ void Chorin::solve() {
       throw std::runtime_error("Predictor CG solve failed!");
     }
 
-    if (i == 0) {
-      std::cout << "Tentative velocity norm: " << u_tentative.norm() << '\n';
-      std::cout << "Tentative velocity max: "
-                << u_tentative.cwiseAbs().maxCoeff() << '\n';
-    }
+    // if (i == 0) {
+    //   std::cout << "Tentative velocity norm: " << u_tentative.norm() << '\n';
+    //   std::cout << "Tentative velocity max: "
+    //             << u_tentative.cwiseAbs().maxCoeff() << '\n';
+    // }
 
-    if (i == 0) {
-      std::cout << "\n--- First timestep ---\n";
-      std::cout << "u before predictor: " << u.cwiseAbs().maxCoeff() << '\n';
+    // if (i == 0) {
+    //   std::cout << "\n--- First timestep ---\n";
+    //   std::cout << "u before predictor: " << u.cwiseAbs().maxCoeff() << '\n';
 
-      std::cout << "Predictor RHS norm: " << predictor_rhs.norm() << '\n';
+    //   std::cout << "Predictor RHS norm: " << predictor_rhs.norm() << '\n';
 
-      std::cout << "Predictor RHS max: " << predictor_rhs.cwiseAbs().maxCoeff()
-                << '\n';
+    //   std::cout << "Predictor RHS max: " <<
+    //   predictor_rhs.cwiseAbs().maxCoeff()
+    //             << '\n';
 
-      double max_constrained_rhs = 0.0;
+    //   double max_constrained_rhs = 0.0;
 
-      for (Eigen::Index j = 0; j < predictor_rhs.size(); ++j) {
-        if (u_dirichlet_mask_v[j]) {
-          max_constrained_rhs =
-              std::max(max_constrained_rhs, std::abs(predictor_rhs[j]));
-        }
-      }
+    //   for (Eigen::Index j = 0; j < predictor_rhs.size(); ++j) {
+    //     if (u_dirichlet_mask_v[j]) {
+    //       max_constrained_rhs =
+    //           std::max(max_constrained_rhs, std::abs(predictor_rhs[j]));
+    //     }
+    //   }
 
-      std::cout << "Max constrained predictor RHS: " << max_constrained_rhs
-                << '\n';
+    //   std::cout << "Max constrained predictor RHS: " << max_constrained_rhs
+    //             << '\n';
 
-      std::cout << "Predictor CG iterations: "
-                << predictor_cg_solver.iterations()
-                << ", estimated error: " << predictor_cg_solver.error() << '\n';
-    }
+    //   std::cout << "Predictor CG iterations: "
+    //             << predictor_cg_solver.iterations()
+    //             << ", estimated error: " << predictor_cg_solver.error() <<
+    //             '\n';
+    // }
 
     /* 2. Solve the Poisson pressure equation and obtain pressure */
     VectorXd pressure_rhs = (-1.0 / dt) * BB * u_tentative;
@@ -224,27 +232,30 @@ void Chorin::solve() {
       throw std::runtime_error("Pressure CG solve failed!");
     }
 
-    if (i == 0) {
-      std::cout << "\n--- First pressure solution ---\n";
-      std::cout << "Pressure min: " << p.minCoeff() << '\n';
-      std::cout << "Pressure max: " << p.maxCoeff() << '\n';
-      std::cout << "Pressure max abs: " << p.cwiseAbs().maxCoeff() << '\n';
+    // if (i == 0) {
+    //   std::cout << "\n--- First pressure solution ---\n";
+    //   std::cout << "Pressure min: " << p.minCoeff() << '\n';
+    //   std::cout << "Pressure max: " << p.maxCoeff() << '\n';
+    //   std::cout << "Pressure max abs: " << p.cwiseAbs().maxCoeff() << '\n';
 
-      std::cout << "Outlet pressure DOFs: "
-                << std::count(p_dirichlet_mask.begin(), p_dirichlet_mask.end(),
-                              true)
-                << '\n';
+    //   std::cout << "Outlet pressure DOFs: "
+    //             << std::count(p_dirichlet_mask.begin(),
+    //             p_dirichlet_mask.end(),
+    //                           true)
+    //             << '\n';
 
-      std::cout << "Pressure linear-system residual: "
-                << (A_bc * p - pressure_rhs).norm() / pressure_rhs.norm()
-                << '\n';
+    //   std::cout << "Pressure linear-system residual: "
+    //             << (A_bc * p - pressure_rhs).norm() / pressure_rhs.norm()
+    //             << '\n';
 
-      std::cout << "Pressure RHS norm: " << pressure_rhs.norm() << '\n';
-      std::cout << "Pressure norm: " << p.norm() << '\n';
+    //   std::cout << "Pressure RHS norm: " << pressure_rhs.norm() << '\n';
+    //   std::cout << "Pressure norm: " << p.norm() << '\n';
 
-      std::cout << "Pressure CG iterations: " << pressure_cg_solver.iterations()
-                << ", estimated error: " << pressure_cg_solver.error() << '\n';
-    }
+    //   std::cout << "Pressure CG iterations: " <<
+    //   pressure_cg_solver.iterations()
+    //             << ", estimated error: " << pressure_cg_solver.error() <<
+    //             '\n';
+    // }
 
     /* 3. Solve corrector equation and obtain velocity at next timestep */
     VectorXd corrector_rhs = MM * u_tentative - dt * GG * p;
@@ -256,36 +267,41 @@ void Chorin::solve() {
 
     const double div_corrected = (BB * u).norm();
 
-    if (i == 0 || i == n_steps - 1) {
-      std::cout << "\n--- Divergence diagnostics, step " << i + 1 << " ---\n";
+    // if (i == 0 || i == n_steps - 1) {
+    //   std::cout << "\n--- Divergence diagnostics, step " << i + 1 << "
+    //   ---\n";
 
-      std::cout << "Before predictor: " << div_before << '\n';
+    //   std::cout << "Before predictor: " << div_before << '\n';
 
-      std::cout << "Tentative velocity: " << div_tentative << '\n';
+    //   std::cout << "Tentative velocity: " << div_tentative << '\n';
 
-      std::cout << "After correction: " << div_corrected << '\n';
-    }
+    //   std::cout << "After correction: " << div_corrected << '\n';
+    // }
 
     if (predictor_cg_solver.info() != Eigen::Success) {
       throw std::runtime_error("Corrector CG solve failed!");
     }
 
-    if (i == 0) {
-      std::cout << "Corrected velocity norm: " << u.norm() << '\n';
-      std::cout << "Corrected velocity max: " << u.cwiseAbs().maxCoeff()
-                << '\n';
+    // if (i == 0) {
+    //   std::cout << "Corrected velocity norm: " << u.norm() << '\n';
+    //   std::cout << "Corrected velocity max: " << u.cwiseAbs().maxCoeff()
+    //             << '\n';
 
-      std::cout << "Corrector CG iterations: "
-                << predictor_cg_solver.iterations()
-                << ", estimated error: " << predictor_cg_solver.error() << '\n';
-    }
+    //   std::cout << "Corrector CG iterations: "
+    //             << predictor_cg_solver.iterations()
+    //             << ", estimated error: " << predictor_cg_solver.error() <<
+    //             '\n';
+    // }
 
     /* Check against reference results */
 
     const int curr_step = i + 1;
-    if (curr_step % monitoring_interval == 0) {
-      const double curr_time = curr_step * dt;
+    const double curr_time = curr_step * dt;
 
+    const int monitoring_steps =
+        static_cast<int>(std::round(monitoring_interval / dt));
+
+    if (curr_step % monitoring_steps == 0) {
       const Eigen::Vector2d cylinder_force =
           compute_cylinder_forces(mesh, velocity_fe, pressure_fe, velocity_dofh,
                                   pressure_dofh, u, p, viscosity);
@@ -297,8 +313,8 @@ void Chorin::solve() {
           compute_pressure_difference(mesh, pressure_dofh, p);
 
       std::cout << "--- Stationarity diagnostics ---'\n";
+      std::cout << "Simulation current time: " << curr_time << "s" << '\n';
       std::cout << "Step: " << curr_step << " / " << n_steps << '\n';
-      std::cout << "Simulation time: " << curr_time << '\n';
       std::cout << "Drag coefficient: " << cd << '\n';
       std::cout << "Lift coefficient: " << cl << '\n';
       std::cout << "Pressure difference: " << pressure_difference << '\n';
@@ -357,4 +373,36 @@ void Chorin::solve() {
     }
   }
 }
+
+double Chorin::find_max_cfl_timestep(const Mesh& mesh,
+                                     const double viscosity,
+                                     const double max_velocity,
+                                     const double factor) {
+  const double min_inradius = nsfem::mesh::find_min_inradius(mesh);
+
+  if (!std::isfinite(min_inradius) || min_inradius <= 0.0)
+    throw std::invalid_argument("Invalid minimum inradius");
+
+  if (!std::isfinite(viscosity) || viscosity <= 0.0)
+    throw std::invalid_argument("Invalid kinematic viscosity");
+
+  if (!std::isfinite(max_velocity))
+    throw std::invalid_argument("Invalid velocity");
+
+  // Maximum absolute velocity components
+
+  // Explicit diffusion stability restriction
+  /* dt_diff <= h^2 / (4 * nu) = 250h^2 */
+  const double dt_diffusion = (min_inradius * min_inradius) / (4.0 * viscosity);
+
+  // Explicit convection stability restriction
+  const double dt_convection =
+      viscosity / (std::abs(max_velocity) * std::abs(max_velocity));
+
+  // Apply the most restrictive condition
+  const double dt_max = std::min(dt_diffusion, dt_convection);
+
+  return factor * dt_max;
+}
+
 }  // namespace nsfem::solvers

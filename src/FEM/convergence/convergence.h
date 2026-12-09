@@ -2,14 +2,22 @@
 #define CONVERGENCE_H
 
 #include <Eigen/Dense>
+#include <chrono>
 #include <functional>
+#include <string>
 #include <vector>
+
+#include "FEM/finite_element/P1_element.h"
+#include "FEM/finite_element/P2_element.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "FEM/mapping/fe_mapping.h"
+#include "FEM/postprocessing/postprocessing.h"
 #include "FEM/quadrature/quadrature.h"
 #include "math/function.h"
 #include "mesh/mesh.h"
+#include "mesh/parser.h"
+#include "solvers/chorin/chorin.h"
 
 namespace nsfem::convergence {
 
@@ -17,7 +25,46 @@ using Eigen::MatrixXd, Eigen::VectorXd, Eigen::Vector2d;
 using nsfem::fem::FE, nsfem::fem::DOFHandler;
 using nsfem::mapping::FEMap2D;
 using nsfem::mesh::Mesh, nsfem::mesh::Element, nsfem::mesh::Node;
+using nsfem::postprocessing::DFGResults, nsfem::postprocessing::DFGErrors;
 using std::sin, std::numbers::pi, std::exp;
+
+struct ObservedConvergence {
+  double drag;
+  double lift;
+  double pressure_difference;
+};
+
+constexpr double h1 = 0.05;
+constexpr double h2 = 0.025;
+constexpr double h3 = 0.0125;
+constexpr double h4 = 0.00625;
+constexpr double h5 = 0.003125;
+
+const std::string h1_mesh_filename = "dfg_005.msh";
+const std::string h2_mesh_filename = "dfg_0025.msh";
+const std::string h3_mesh_filename = "dfg_00125.msh";
+const std::string h4_mesh_filename = "dfg_000625.msh";
+const std::string h5_mesh_filename = "dfg_0003125.msh";
+
+class Convergence {
+ public:
+  Convergence();
+
+  const std::vector<DFGResults> get_results() const;
+  const std::vector<DFGErrors> get_errors() const;
+  const std::vector<ObservedConvergence> get_convergences() const;
+
+  void print_results();
+  void print_errors();
+  void print_convergences();
+
+ private:
+  std::vector<double> mesh_sizes;
+  std::vector<std::string> mesh_filenames;
+  std::vector<DFGResults> results;
+  std::vector<DFGErrors> errors;
+  std::vector<ObservedConvergence> convergences;
+};
 
 double element_l2_err_sq(const std::size_t element_id,
                          const Mesh& mesh,
@@ -28,11 +75,27 @@ double element_l2_err_sq(const std::size_t element_id,
                          STFunction exact_sol,
                          const double t);
 
+double element_l2_err_sq(const std::size_t element_id,
+                         const Mesh& mesh,
+                         const Element& element,
+                         const FE& fe,
+                         const DOFHandler& dofh,
+                         const VectorXd& fem_sol,
+                         VecFunction exact_sol,
+                         const double t);
+
 double global_l2_err(const Mesh& mesh,
                      const FE& fe,
                      const DOFHandler& dofh,
                      const VectorXd& fem_sol,
                      STFunction exact_sol,
+                     const double t);
+
+double global_l2_err(const Mesh& mesh,
+                     const FE& fe,
+                     const DOFHandler& dofh,
+                     const VectorXd& fem_sol,
+                     VecFunction exact_sol,
                      const double t);
 
 //  STOKES

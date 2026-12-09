@@ -5,17 +5,16 @@
 #include <Eigen/Sparse>
 
 #include "FEM/assemble/assemble.h"
-#include "FEM/convergence/convergence.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "FEM/postprocessing/postprocessing.h"
 #include "helpers/helpers.h"
+#include "math/function.h"
 #include "mesh/mesh.h"
 
 namespace nsfem::solvers {
 using Eigen::MatrixXd, Eigen::VectorXd;
 using namespace nsfem::assembly;
-using nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func;
 using nsfem::fem::FE, nsfem::fem::DOFHandler;
 using nsfem::mesh::Mesh, nsfem::mesh::get_physical_group_dofs,
     nsfem::mesh::get_dirichlet_values;
@@ -35,10 +34,18 @@ class Chorin {
          VecFunction ns_u_dir_func,
          STFunction ns_p_dir_func,
          double viscosity);
-  void solve();
 
   const VectorXd& get_velocity() const { return u; }
   const VectorXd& get_pressure() const { return p; }
+
+  /* Find the maximum allowable timestep that satisfies the CFL condition,
+   * multiplied by a factor in (0, 1] */
+  static double find_max_cfl_timestep(const Mesh& mesh,
+                                      const double viscosity,
+                                      const double max_velocity,
+                                      const double factor);
+
+  void solve();
 
  private:
   const Mesh& mesh;
@@ -63,10 +70,11 @@ class Chorin {
 
   double dt{};
   double T{};
-  int monitoring_interval{};
+  double monitoring_interval{};
   double viscosity{};
   int n_steps{};
 };
+
 }  // namespace nsfem::solvers
 
 #endif
