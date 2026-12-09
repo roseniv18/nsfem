@@ -52,6 +52,8 @@ add_library(fem
 
 	src/FEM/convergence/convergence.cpp
 
+	src/benchmark/benchmark.cpp
+
 	src/FEM/postprocessing/postprocessing.cpp
 
 	src/linalg/conjugate_gradient.cpp

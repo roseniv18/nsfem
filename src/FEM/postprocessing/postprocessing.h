@@ -23,6 +23,10 @@ constexpr double ref_drag_coefficient = 5.57953523384;
 constexpr double ref_lift_coefficient = 0.010618948146;
 constexpr double ref_pressure_difference = 0.11752016697;
 constexpr double viscosity = 0.001;
+constexpr double cylinder_diameter = 0.1;
+
+constexpr double T = 9.0;
+constexpr double cfl_dt_factor = 0.85;
 
 struct DFGResults {
   double drag_force{};

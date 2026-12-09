@@ -40,6 +40,8 @@ constexpr double h3 = 0.0125;
 constexpr double h4 = 0.00625;
 constexpr double h5 = 0.003125;
 
+constexpr double max_T = 9.0;
+
 const std::string h1_mesh_filename = "dfg_005.msh";
 const std::string h2_mesh_filename = "dfg_0025.msh";
 const std::string h3_mesh_filename = "dfg_00125.msh";
@@ -50,20 +52,27 @@ class Convergence {
  public:
   Convergence();
 
-  const std::vector<DFGResults> get_results() const;
-  const std::vector<DFGErrors> get_errors() const;
-  const std::vector<ObservedConvergence> get_convergences() const;
+  void spatial_convergence();
+  void temporal_convergence();
 
-  void print_results();
-  void print_errors();
-  void print_convergences();
+  void print_results() const;
+  void print_errors() const;
+  void print_convergences() const;
+
+  double T;
 
  private:
   std::vector<double> mesh_sizes;
   std::vector<std::string> mesh_filenames;
-  std::vector<DFGResults> results;
-  std::vector<DFGErrors> errors;
-  std::vector<ObservedConvergence> convergences;
+
+  std::vector<DFGResults> spatial_results;
+  std::vector<DFGErrors> spatial_errors;
+  std::vector<ObservedConvergence> spatial_convergences;
+
+  std::vector<DFGResults> temporal_results;
+  std::vector<DFGErrors> temporal_errors;
+  std::vector<ObservedConvergence> temporal_convergences;
+  std::vector<double> timesteps;
 };
 
 double element_l2_err_sq(const std::size_t element_id,

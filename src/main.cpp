@@ -87,6 +87,8 @@ int main(int argc, char** argv) {
     return 1;
   }
 
+  std::cout << "Eigen threads: " << Eigen::nbThreads() << '\n';
+
   gmsh::finalize();
   return 0;
 }
@@ -243,7 +245,7 @@ void solve_stokes(const double viscosity) {
 }
 
 void solve_chorin() {
-  Mesh dfg_mesh = nsfem::parser::read_mesh("dfg_00125.msh");
+  Mesh dfg_mesh = nsfem::parser::read_mesh("dfg_0025.msh");
   build_unique_edges_list(dfg_mesh);
 
   const nsfem::fem::P2_FE velocity_fe;
@@ -255,18 +257,16 @@ void solve_chorin() {
   const nsfem::fem::P2_FE dfg_velocity_fe;
   const nsfem::fem::P1_FE dfg_pressure_fe;
 
-  // max time
-  const double T = 9.0;
-
   //   timestep
   const double dt = nsfem::solvers::Chorin::find_max_cfl_timestep(
       dfg_mesh, nsfem::postprocessing::viscosity, nsfem::postprocessing::Umax,
-      0.85);
+      nsfem::postprocessing::cfl_dt_factor);
 
   nsfem::solvers::Chorin chorin(
       dfg_mesh, dfg_velocity_fe, dfg_pressure_fe, dfg_velocity_dofh,
-      dfg_pressure_dofh, dt, T, nsfem::convergence::ns_u_dir_func,
-      nsfem::convergence::ns_p_dir_func, nsfem::postprocessing::viscosity);
+      dfg_pressure_dofh, dt, nsfem::postprocessing::T,
+      nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func,
+      nsfem::postprocessing::viscosity, true);
 
   chorin.solve();
 }

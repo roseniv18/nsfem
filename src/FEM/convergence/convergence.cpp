@@ -4,15 +4,41 @@ namespace nsfem::convergence {
 Convergence::Convergence()
     : mesh_sizes{h1, h2, h3, h4},
       mesh_filenames{h1_mesh_filename, h2_mesh_filename, h3_mesh_filename,
-                     h4_mesh_filename} {
+                     h4_mesh_filename},
+      T{max_T} {
+  //   initial timestep
+  const Mesh& mesh_temporal_analysis =
+      nsfem::parser::read_mesh(mesh_filenames.at(3));
+
+  const double initial_dt = nsfem::solvers::Chorin::find_max_cfl_timestep(
+      mesh_temporal_analysis, nsfem::postprocessing::viscosity,
+      nsfem::postprocessing::Umax, 0.85);
+  timesteps = {initial_dt, initial_dt / 2.0, initial_dt / 4.0,
+               initial_dt / 8.0};
+
+  const std::size_t ns = mesh_sizes.size();
+  const std::size_t nt = timesteps.size();
+
+  spatial_results.reserve(ns);
+  spatial_errors.reserve(ns);
+  spatial_convergences.reserve(ns - 1);
+
+  temporal_results.reserve(nt);
+  temporal_errors.reserve(nt);
+  temporal_convergences.reserve(nt - 1);
+}
+
+void Convergence::spatial_convergence() {
+  std::cout << "--- BEGINNING SPATIAL CONVERGENCE ANALYSIS ---" << '\n';
+
+  spatial_results.clear();
+  spatial_errors.clear();
+  spatial_convergences.clear();
+
   const std::size_t n = mesh_sizes.size();
-  results.reserve(n);
-  errors.reserve(n);
-  convergences.reserve(n - 1);
 
   const nsfem::fem::P2_FE velocity_fe;
   const nsfem::fem::P1_FE pressure_fe;
-  const double T = 9.0;  // final time
 
   for (int i = 0; i < n; i++) {
     const double curr_step_size = mesh_sizes.at(i);
@@ -60,10 +86,11 @@ Convergence::Convergence()
     std::cout << "Pressure global DOFs: "
               << dfg_pressure_dofh.get_global_ndofs() << '\n';
 
-    nsfem::solvers::Chorin chorin(
-        mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
-        dt, T, nsfem::convergence::ns_u_dir_func,
-        nsfem::convergence::ns_p_dir_func, nsfem::postprocessing::viscosity);
+    nsfem::solvers::Chorin chorin(mesh, velocity_fe, pressure_fe,
+                                  dfg_velocity_dofh, dfg_pressure_dofh, dt, T,
+                                  nsfem::convergence::ns_u_dir_func,
+                                  nsfem::convergence::ns_p_dir_func,
+                                  nsfem::postprocessing::viscosity, true);
 
     chorin.solve();
 
@@ -76,14 +103,14 @@ Convergence::Convergence()
 
     const DFGErrors& error = nsfem::postprocessing::get_dfg_errors(result);
 
-    results.push_back(result);
-    errors.push_back(error);
+    spatial_results.push_back(result);
+    spatial_errors.push_back(error);
   }
 
   //   Calculate the observed convergence orders between mesh resolutions
   for (int i = 1; i < n; i++) {
-    const DFGErrors& curr = errors.at(i);
-    const DFGErrors& prev = errors.at(i - 1);
+    const DFGErrors& curr = spatial_errors.at(i);
+    const DFGErrors& prev = spatial_errors.at(i - 1);
 
     const double h_coarse = mesh_sizes.at(i - 1);
     const double h_fine = mesh_sizes.at(i);
@@ -105,71 +132,189 @@ Convergence::Convergence()
                  curr.pressure_difference_relative_err) /
         std::log(refinement_ratio);
 
-    convergences.push_back(convergence);
+    spatial_convergences.push_back(convergence);
   }
 }
 
-const std::vector<DFGResults> Convergence::get_results() const {
-  return results;
-}
+void Convergence::temporal_convergence() {
+  std::cout << "--- BEGINNING TEMPORAL CONVERGENCE ANALYSIS ---" << '\n';
 
-const std::vector<DFGErrors> Convergence::get_errors() const {
-  return errors;
-}
+  temporal_results.clear();
+  temporal_errors.clear();
+  temporal_convergences.clear();
 
-const std::vector<ObservedConvergence> Convergence::get_convergences() const {
-  return convergences;
-}
+  Mesh mesh = nsfem::parser::read_mesh(mesh_filenames.at(3));
 
-void Convergence::print_results() {
-  if (results.size() == 0)
-    throw std::runtime_error("Did not find computed results! ");
+  nsfem::mesh::build_unique_edges_list(mesh);
 
-  std::cout << "\n--- DFG Results ---\n";
+  const nsfem::fem::P2_FE velocity_fe;
+  const nsfem::fem::P1_FE pressure_fe;
 
-  for (std::size_t i = 0; i < mesh_sizes.size(); i++) {
-    const DFGResults& curr = results.at(i);
+  const DOFHandler dfg_velocity_dofh(mesh, velocity_fe);
+  const DOFHandler dfg_pressure_dofh(mesh, pressure_fe);
 
-    std::cout << "\n Mesh size: " << mesh_sizes.at(i) << '\n';
-    std::cout << "Drag C_d: " << curr.drag_coefficient << '\n';
-    std::cout << "Lift C_l: " << curr.lift_coefficient << '\n';
-    std::cout << "Pressure difference p_diff: " << curr.pressure_difference
-              << '\n';
+  for (std::size_t i = 0; i < timesteps.size(); i++) {
+    const double dt = timesteps.at(i);
+    std::cout << "--- CURRENT TIME STEP: " << dt << " ---" << '\n';
+
+    nsfem::solvers::Chorin chorin(mesh, velocity_fe, pressure_fe,
+                                  dfg_velocity_dofh, dfg_pressure_dofh, dt, T,
+                                  nsfem::convergence::ns_u_dir_func,
+                                  nsfem::convergence::ns_p_dir_func,
+                                  nsfem::postprocessing::viscosity, false);
+
+    chorin.solve();
+
+    const auto& velocity = chorin.get_velocity();
+    const auto& pressure = chorin.get_pressure();
+
+    const DFGResults& result = nsfem::postprocessing::analyze(
+        mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
+        velocity, pressure, nsfem::postprocessing::viscosity);
+
+    const DFGErrors& error = nsfem::postprocessing::get_dfg_errors(result);
+
+    temporal_results.push_back(result);
+    temporal_errors.push_back(error);
+  }
+
+  //   Calculate the observed convergence orders between time steps
+  for (std::size_t i = 0; i + 2 < temporal_results.size(); ++i) {
+    const DFGResults& q0 = temporal_results.at(i);
+    const DFGResults& q1 = temporal_results.at(i + 1);
+    const DFGResults& q2 = temporal_results.at(i + 2);
+
+    const double refinement_ratio = timesteps.at(i) / timesteps.at(i + 1);
+
+    ObservedConvergence convergence;
+
+    convergence.drag =
+        std::log(std::abs(q0.drag_coefficient - q1.drag_coefficient) /
+                 std::abs(q1.drag_coefficient - q2.drag_coefficient)) /
+        std::log(refinement_ratio);
+
+    convergence.lift =
+        std::log(std::abs(q0.lift_coefficient - q1.lift_coefficient) /
+                 std::abs(q1.lift_coefficient - q2.lift_coefficient)) /
+        std::log(refinement_ratio);
+
+    convergence.pressure_difference =
+        std::log(std::abs(q0.pressure_difference - q1.pressure_difference) /
+                 std::abs(q1.pressure_difference - q2.pressure_difference)) /
+        std::log(refinement_ratio);
+
+    temporal_convergences.push_back(convergence);
   }
 }
 
-void Convergence::print_errors() {
-  if (errors.size() == 0)
-    throw std::runtime_error("Did not find computed errors! ");
+void Convergence::print_results() const {
+  if (spatial_results.size() > 0) {
+    std::cout << "\n--- DFG Spatial Refinement Results ---\n";
 
-  std::cout << "\n--- DFG Errors ---\n";
+    for (std::size_t i = 0; i < spatial_results.size(); i++) {
+      const DFGResults& curr = spatial_results.at(i);
 
-  for (std::size_t i = 0; i < mesh_sizes.size(); i++) {
-    const DFGErrors& curr = errors.at(i);
+      std::cout << "\n Mesh size: " << mesh_sizes.at(i) << '\n';
+      std::cout << "Drag C_d: " << curr.drag_coefficient << '\n';
+      std::cout << "Lift C_l: " << curr.lift_coefficient << '\n';
+      std::cout << "Pressure difference p_diff: " << curr.pressure_difference
+                << '\n';
+    }
+  } else {
+    std::cerr << "Did not find computed spatial results!" << '\n';
+  }
 
-    std::cout << "\n Mesh size: " << mesh_sizes.at(i) << '\n';
-    std::cout << "Drag C_d relative error: " << curr.drag_relative_err << '\n';
-    std::cout << "Lift C_l relative error: " << curr.lift_relative_err << '\n';
-    std::cout << "Pressure difference p_diff relative error: "
-              << curr.pressure_difference_relative_err << '\n';
+  if (temporal_results.size() > 0) {
+    std::cout << "\n--- DFG Temporal Refinement Results (against DFG "
+                 "reference) ---\n";
+
+    for (std::size_t i = 0; i < temporal_results.size(); i++) {
+      const DFGResults& curr = temporal_results.at(i);
+
+      std::cout << "\n Time step: " << timesteps.at(i) << '\n';
+      std::cout << "Drag C_d: " << curr.drag_coefficient << '\n';
+      std::cout << "Lift C_l: " << curr.lift_coefficient << '\n';
+      std::cout << "Pressure difference p_diff: " << curr.pressure_difference
+                << '\n';
+    }
+  } else {
+    std::cerr << "Did not find computed temporal results!" << '\n';
   }
 }
 
-void Convergence::print_convergences() {
-  if (convergences.size() == 0)
-    throw std::runtime_error("Did not find computed convergence rates! ");
+void Convergence::print_errors() const {
+  if (spatial_errors.size() > 0) {
+    std::cout << "\n--- DFG Spatial Refinement Errors ---\n";
 
-  std::cout << "\n--- Observed Convergence rates ---\n";
+    for (std::size_t i = 0; i < spatial_errors.size(); i++) {
+      const DFGErrors& curr = spatial_errors.at(i);
 
-  for (std::size_t i = 1; i < mesh_sizes.size(); i++) {
-    const ObservedConvergence& curr = convergences.at(i - 1);
+      std::cout << "\n Mesh size: " << mesh_sizes.at(i) << '\n';
+      std::cout << "Drag C_d relative error: " << curr.drag_relative_err
+                << '\n';
+      std::cout << "Lift C_l relative error: " << curr.lift_relative_err
+                << '\n';
+      std::cout << "Pressure difference p_diff relative error: "
+                << curr.pressure_difference_relative_err << '\n';
+    }
+  } else {
+    std::cerr << "Did not find computed spatial errors!" << '\n';
+  }
 
-    std::cout << "\n Refinement: " << mesh_sizes.at(i - 1) << " -> "
-              << mesh_sizes.at(i) << '\n';
-    std::cout << "Drag C_d: " << curr.drag << '\n';
-    std::cout << "Lift C_l: " << curr.lift << '\n';
-    std::cout << "Pressure difference p_diff: " << curr.pressure_difference
-              << '\n';
+  if (temporal_errors.size() > 0) {
+    std::cout << "\n--- DFG Temporal Refinement Errors ---\n";
+
+    for (std::size_t i = 0; i < temporal_errors.size(); i++) {
+      const DFGErrors& curr = temporal_errors.at(i);
+
+      std::cout << "\n Time step: " << timesteps.at(i) << '\n';
+      std::cout << "Drag C_d relative error: " << curr.drag_relative_err
+                << '\n';
+      std::cout << "Lift C_l relative error: " << curr.lift_relative_err
+                << '\n';
+      std::cout << "Pressure difference p_diff relative error: "
+                << curr.pressure_difference_relative_err << '\n';
+    }
+  } else {
+    std::cerr << "Did not find computed temporal errors!" << '\n';
+  }
+}
+
+void Convergence::print_convergences() const {
+  if (spatial_convergences.size() > 0) {
+    std::cout << "\n--- Observed Spatial Convergence rates ---\n";
+
+    for (std::size_t i = 1; i < spatial_convergences.size(); i++) {
+      const ObservedConvergence& curr = spatial_convergences.at(i - 1);
+
+      std::cout << "\n Refinement: " << mesh_sizes.at(i) << " -> "
+                << mesh_sizes.at(i + 1) << '\n';
+
+      std::cout << "Drag C_d: " << curr.drag << '\n';
+      std::cout << "Lift C_l: " << curr.lift << '\n';
+      std::cout << "Pressure difference p_diff: " << curr.pressure_difference
+                << '\n';
+    }
+  } else {
+    std::cerr << "Did not find computed spatial convergence rates!" << '\n';
+  }
+
+  if (temporal_convergences.size() > 0) {
+    std::cout << "\n--- Observed Temporal Convergence rates ---\n";
+
+    for (std::size_t i = 0; i < temporal_convergences.size(); i++) {
+      const ObservedConvergence& curr = temporal_convergences.at(i - 1);
+
+      std::cout << "\n Timesteps: " << timesteps.at(i) << " -> "
+                << timesteps.at(i + 1) << " -> " << timesteps.at(i + 2) << '\n';
+
+      std::cout << "Drag C_d: " << curr.drag << '\n';
+      std::cout << "Lift C_l: " << curr.lift << '\n';
+      std::cout << "Pressure difference p_diff: " << curr.pressure_difference
+                << '\n';
+    }
+  } else {
+    std::cerr << "Did not find computed temporal convergence rates!" << '\n';
   }
 }
 

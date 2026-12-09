@@ -33,7 +33,8 @@ class Chorin {
          double T,
          VecFunction ns_u_dir_func,
          STFunction ns_p_dir_func,
-         double viscosity);
+         double viscosity,
+         bool stop_when_stationary);
 
   const VectorXd& get_velocity() const { return u; }
   const VectorXd& get_pressure() const { return p; }
@@ -46,6 +47,8 @@ class Chorin {
                                       const double factor);
 
   void solve();
+
+  std::size_t get_nsteps() const;
 
  private:
   const Mesh& mesh;
@@ -72,7 +75,8 @@ class Chorin {
   double T{};
   double monitoring_interval{};
   double viscosity{};
-  int n_steps{};
+  std::size_t n_steps{};
+  bool stop_when_stationary;
 };
 
 }  // namespace nsfem::solvers
