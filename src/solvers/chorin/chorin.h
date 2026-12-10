@@ -11,6 +11,7 @@
 #include "helpers/helpers.h"
 #include "math/function.h"
 #include "mesh/mesh.h"
+#include "performance/performance.h"
 
 namespace nsfem::solvers {
 using Eigen::MatrixXd, Eigen::VectorXd;

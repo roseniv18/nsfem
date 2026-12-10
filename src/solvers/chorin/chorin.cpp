@@ -52,11 +52,24 @@ void Chorin::solve() {
   if (mesh.nodes.empty() || mesh.elements.empty())
     throw std::runtime_error("Mesh parsing failed: empty mesh.");
 
+  nsfem::performance::Performance perf;
+  nsfem::performance::PerformanceStats perf_stats;
+
   // Assemble matrices
   // Velocity mass matrix
-  SparseMatrix M = asm_mass_matrix(mesh, velocity_fe, velocity_dofh);
-  SparseMatrix MM = build_block_diagonal_matrix(M);
+  SparseMatrix M;
+  SparseMatrix MM;
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.mass_matrix_assembly);
+    M = asm_mass_matrix(mesh, velocity_fe, velocity_dofh);
+    MM = build_block_diagonal_matrix(M);
+  }
   SparseMatrix MM_bc = MM;
+
+  nsfem::performance::SpMatrixStats MM_stats =
+      nsfem::performance::inspect_spmatrix("MM", MM);
+
+  perf.print_sp_matrix_info(MM_stats);
 
   //   Boundary conditions
   const auto u_dirichlet_mask_v = get_physical_group_dofs_v(
@@ -78,37 +91,81 @@ void Chorin::solve() {
       mesh, pressure_fe, pressure_dofh, p_dirichlet_mask, ns_p_dir_func, 0.0);
 
   //   Pressure stiffness matrix
-  SparseMatrix A = asm_stiffness_matrix(mesh, pressure_fe, pressure_dofh);
+  SparseMatrix A;
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.pressure_stiffness_assembly);
+    A = asm_stiffness_matrix(mesh, pressure_fe, pressure_dofh);
+  }
+
   SparseMatrix A_bc = A;
+
+  nsfem::performance::SpMatrixStats A_stats =
+      nsfem::performance::inspect_spmatrix("A", A);
+
+  perf.print_sp_matrix_info(A_stats);
 
   apply_dirichlet_bc_matr(A_bc, p_dirichlet_mask);
 
   // Velocity stiffness matrix
-  SparseMatrix KK = asm_velocity_stiffness_matrix(mesh, velocity_fe, viscosity,
-                                                  velocity_dofh);
+  SparseMatrix KK;
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.velocity_stiffness_assembly);
+    KK = asm_velocity_stiffness_matrix(mesh, velocity_fe, viscosity,
+                                       velocity_dofh);
+  }
+
+  nsfem::performance::SpMatrixStats KK_stats =
+      nsfem::performance::inspect_spmatrix("KK", KK);
+
+  perf.print_sp_matrix_info(KK_stats);
 
   //   Divergence matrix
-  SparseMatrix BB = asm_divergence_matrix(mesh, velocity_fe, pressure_fe,
-                                          velocity_dofh, pressure_dofh);
+  SparseMatrix BB;
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.divergence_assembly);
+    BB = asm_divergence_matrix(mesh, velocity_fe, pressure_fe, velocity_dofh,
+                               pressure_dofh);
+  }
+
+  nsfem::performance::SpMatrixStats BB_stats =
+      nsfem::performance::inspect_spmatrix("BB", BB);
+
+  perf.print_sp_matrix_info(BB_stats);
 
   //   Pressure gradient matrix
-  SparseMatrix GG = asm_pressure_gradient_matrix(mesh, velocity_fe, pressure_fe,
-                                                 velocity_dofh, pressure_dofh);
+  SparseMatrix GG;
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.gradient_assembly);
+    GG = asm_pressure_gradient_matrix(mesh, velocity_fe, pressure_fe,
+                                      velocity_dofh, pressure_dofh);
+  }
+
+  nsfem::performance::SpMatrixStats GG_stats =
+      nsfem::performance::inspect_spmatrix("GG", GG);
+
+  perf.print_sp_matrix_info(GG_stats);
 
   //   Tentative velocity
   VectorXd u_tentative = VectorXd::Zero(NV);
 
   //   Sparse factorizations
   Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
-                           Eigen::IncompleteCholesky<double>>
+                           Eigen::IdentityPreconditioner>
       predictor_cg_solver;
 
   Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
-                           Eigen::IncompleteCholesky<double>>
+                           Eigen::IdentityPreconditioner>
       pressure_cg_solver;
 
-  predictor_cg_solver.compute(MM_bc);
-  pressure_cg_solver.compute(A_bc);
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.predictor_setup);
+    predictor_cg_solver.compute(MM_bc);
+  }
+
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.pressure_setup);
+    pressure_cg_solver.compute(A_bc);
+  }
 
   if (predictor_cg_solver.info() != Eigen::Success) {
     throw std::runtime_error("Mass matrix solver initialization failed!");
@@ -142,46 +199,94 @@ void Chorin::solve() {
     return std::abs(previous - current) / std::abs(scale);
   };
 
+  nsfem::performance::SpMatrixStats CC_stats;
+
   for (int i = 0; i < n_steps; i++) {
-    /* 1. Solve predictor equation and obtain tentative velocity */
-    // Convection matrix
-    SparseMatrix CC = asm_convection_matrix(mesh, velocity_fe, velocity_dofh,
-                                            u.head(nv), u.tail(nv));
+    {
+      nsfem::performance::RAIITimer timer(perf_stats.timestep);
+      /* 1. Solve predictor equation and obtain tentative velocity */
+      // Convection matrix
+      SparseMatrix CC;
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.convection_assembly);
+        CC = asm_convection_matrix(mesh, velocity_fe, velocity_dofh, u.head(nv),
+                                   u.tail(nv));
+      }
 
-    VectorXd predictor_rhs = MM * u - dt * (KK * u + CC * u);
+      if (i == 1) {
+        CC_stats = nsfem::performance::inspect_spmatrix("CC", CC);
+      }
 
-    apply_dirichlet_bc_vec(MM, predictor_rhs, u_dirichlet_mask_v,
-                           u_dirichlet_vals);
+      VectorXd predictor_rhs;
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.predictor_rhs_assembly);
+        predictor_rhs = MM * u - dt * (KK * u + CC * u);
 
-    u_tentative = predictor_cg_solver.solve(predictor_rhs);
+        apply_dirichlet_bc_vec(MM, predictor_rhs, u_dirichlet_mask_v,
+                               u_dirichlet_vals);
+      }
 
-    if (predictor_cg_solver.info() != Eigen::Success) {
-      throw std::runtime_error("Predictor CG solve failed!");
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.predictor_solve);
+
+        u_tentative = predictor_cg_solver.solve(predictor_rhs);
+
+        nsfem::performance::Counter counter(
+            perf_stats.predictor_iterations, predictor_cg_solver.iterations(),
+            predictor_cg_solver.info() != Eigen::Success);
+      }
+
+      if (predictor_cg_solver.info() != Eigen::Success) {
+        throw std::runtime_error("Predictor CG solve failed!");
+      }
+
+      /* 2. Solve the Poisson pressure equation and obtain pressure */
+      VectorXd pressure_rhs;
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.pressure_rhs_assembly);
+        pressure_rhs = (-1.0 / dt) * BB * u_tentative;
+
+        apply_dirichlet_bc_vec(A, pressure_rhs, p_dirichlet_mask,
+                               p_dirichlet_vals);
+      }
+
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.pressure_solve);
+        p = pressure_cg_solver.solve(pressure_rhs);
+
+        nsfem::performance::Counter counter(
+            perf_stats.pressure_iterations, pressure_cg_solver.iterations(),
+            pressure_cg_solver.info() != Eigen::Success);
+      }
+
+      if (pressure_cg_solver.info() != Eigen::Success) {
+        throw std::runtime_error("Pressure CG solve failed!");
+      }
+
+      /* 3. Solve corrector equation and obtain velocity at next timestep */
+      VectorXd corrector_rhs;
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.corrector_rhs_assembly);
+        corrector_rhs = MM * u_tentative - dt * GG * p;
+
+        apply_dirichlet_bc_vec(MM, corrector_rhs, u_dirichlet_mask_v,
+                               u_dirichlet_vals);
+      }
+
+      {
+        nsfem::performance::RAIITimer timer(perf_stats.corrector_solve);
+
+        u = predictor_cg_solver.solve(corrector_rhs);
+
+        nsfem::performance::Counter counter(
+            perf_stats.corrector_iterations, predictor_cg_solver.iterations(),
+            predictor_cg_solver.info() != Eigen::Success);
+      }
+
+      if (predictor_cg_solver.info() != Eigen::Success) {
+        throw std::runtime_error("Corrector CG solve failed!");
+      }
     }
-
-    /* 2. Solve the Poisson pressure equation and obtain pressure */
-    VectorXd pressure_rhs = (-1.0 / dt) * BB * u_tentative;
-
-    apply_dirichlet_bc_vec(A, pressure_rhs, p_dirichlet_mask, p_dirichlet_vals);
-
-    p = pressure_cg_solver.solve(pressure_rhs);
-
-    if (pressure_cg_solver.info() != Eigen::Success) {
-      throw std::runtime_error("Pressure CG solve failed!");
-    }
-
-    /* 3. Solve corrector equation and obtain velocity at next timestep */
-    VectorXd corrector_rhs = MM * u_tentative - dt * GG * p;
-
-    apply_dirichlet_bc_vec(MM, corrector_rhs, u_dirichlet_mask_v,
-                           u_dirichlet_vals);
-
-    u = predictor_cg_solver.solve(corrector_rhs);
-
-    if (predictor_cg_solver.info() != Eigen::Success) {
-      throw std::runtime_error("Corrector CG solve failed!");
-    }
-
     /* Check against reference results */
 
     const int curr_step = i + 1;
@@ -261,6 +366,21 @@ void Chorin::solve() {
       }
     }
   }
+
+  // Simulation finished, write performance stats to CSV
+  nsfem::performance::write_timing_stats_to_csv("performance_stats.csv",
+                                                perf_stats);
+
+  nsfem::performance::write_cg_iteration_stats_to_csv("cg_iteration_stats.csv",
+                                                      perf_stats);
+
+  nsfem::performance::write_mesh_stats_to_csv(
+      "mesh_stats.csv",
+      nsfem::performance::inspect_mesh(mesh, nv, np, 0.00125, n_steps, dt));
+
+  nsfem::performance::write_matrix_stats_to_csv(
+      "matrix_stats.csv",
+      {MM_stats, A_stats, KK_stats, BB_stats, GG_stats, CC_stats});
 }
 
 std::size_t Chorin::get_nsteps() const {

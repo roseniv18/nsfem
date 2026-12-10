@@ -14,6 +14,7 @@
 #include "FEM/finite_element/P1_element.h"
 #include "FEM/finite_element/P2_element.h"
 #include "mesh/parser.h"
+#include "performance/performance.h"
 #include "solvers/chorin/chorin.h"
 #include "solvers/heat_eq/heat_eq.h"
 #include "solvers/poisson/poisson.h"
@@ -64,6 +65,7 @@ int main(int argc, char** argv) {
   } else if (mode == "stokes") {
     solve_stokes(1.0);
   } else if (mode == "chorin") {
+    Eigen::setNbThreads(1);
     solve_chorin();
   } else if (mode == "benchmark") {
   } else if (mode == "convergence") {
@@ -245,17 +247,16 @@ void solve_stokes(const double viscosity) {
 }
 
 void solve_chorin() {
-  Mesh dfg_mesh = nsfem::parser::read_mesh("dfg_0025.msh");
+  const std::string mesh_filename{"dfg_00125.msh"};
+
+  Mesh dfg_mesh = nsfem::parser::read_mesh(mesh_filename);
   build_unique_edges_list(dfg_mesh);
-
-  const nsfem::fem::P2_FE velocity_fe;
-  const nsfem::fem::P1_FE pressure_fe;
-
-  const DOFHandler dfg_velocity_dofh(dfg_mesh, velocity_fe);
-  const DOFHandler dfg_pressure_dofh(dfg_mesh, pressure_fe);
 
   const nsfem::fem::P2_FE dfg_velocity_fe;
   const nsfem::fem::P1_FE dfg_pressure_fe;
+
+  const DOFHandler dfg_velocity_dofh(dfg_mesh, dfg_velocity_fe);
+  const DOFHandler dfg_pressure_dofh(dfg_mesh, dfg_pressure_fe);
 
   //   timestep
   const double dt = nsfem::solvers::Chorin::find_max_cfl_timestep(

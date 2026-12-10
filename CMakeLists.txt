@@ -52,7 +52,7 @@ add_library(fem
 
 	src/FEM/convergence/convergence.cpp
 
-	src/benchmark/benchmark.cpp
+	src/performance/performance.cpp
 
 	src/FEM/postprocessing/postprocessing.cpp
 
