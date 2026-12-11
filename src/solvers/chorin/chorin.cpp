@@ -158,7 +158,7 @@ void Chorin::solve() {
       predictor_cg_solver;
 
   Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
-                           Eigen::IdentityPreconditioner>
+                           Eigen::DiagonalPreconditioner<double>>
       pressure_cg_solver;
 
   {
@@ -178,6 +178,9 @@ void Chorin::solve() {
   if (pressure_cg_solver.info() != Eigen::Success) {
     throw std::runtime_error("Pressure matrix solver initialization failed!");
   }
+
+  predictor_cg_solver.setTolerance(1e-9);
+  pressure_cg_solver.setTolerance(1e-9);
 
   constexpr double tol_drag = 1e-3;
   constexpr double tol_lift = 1e-2;
@@ -233,7 +236,8 @@ void Chorin::solve() {
       {
         nsfem::performance::RAIITimer timer(perf_stats.predictor_solve);
 
-        u_tentative = predictor_cg_solver.solve(predictor_rhs);
+        u_tentative =
+            predictor_cg_solver.solveWithGuess(predictor_rhs, u_tentative);
 
         nsfem::performance::Counter counter(
             perf_stats.predictor_iterations, predictor_cg_solver.iterations(),
@@ -256,7 +260,7 @@ void Chorin::solve() {
 
       {
         nsfem::performance::RAIITimer timer(perf_stats.pressure_solve);
-        p = pressure_cg_solver.solve(pressure_rhs);
+        p = pressure_cg_solver.solveWithGuess(pressure_rhs, p);
 
         nsfem::performance::Counter counter(
             perf_stats.pressure_iterations, pressure_cg_solver.iterations(),
@@ -280,7 +284,7 @@ void Chorin::solve() {
       {
         nsfem::performance::RAIITimer timer(perf_stats.corrector_solve);
 
-        u = predictor_cg_solver.solve(corrector_rhs);
+        u = predictor_cg_solver.solveWithGuess(corrector_rhs, u);
 
         nsfem::performance::Counter counter(
             perf_stats.corrector_iterations, predictor_cg_solver.iterations(),

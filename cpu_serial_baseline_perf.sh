@@ -7,7 +7,7 @@ set -e
 rm -f cpu_serial_baseline_results.txt mesh_*.log
 
 # Run benchmarks for different mesh step sizes
-for i in {1..2}; do
+for i in {1..3}; do
   echo "Processing mesh with id $i"
 
   /usr/bin/time \
