@@ -18,14 +18,14 @@
 
 using Eigen::VectorXd;
 
-void solve_chorin(const std::string& mesh_file);
+void solve_chorin(const std::size_t mesh_id);
 
 int main(int argc, char** argv) {
   constexpr std::array<std::string_view, 6> valid_modes{
       "poisson", "heateq", "stokes", "chorin", "benchmark", "convergence"};
 
   std::string mode{};
-  std::string mesh_file{};
+  std::size_t meshid{};
 
   for (int i = 1; i < argc; i++) {
     if (argv[i] == std::string_view{"-m"}) {
@@ -36,12 +36,18 @@ int main(int argc, char** argv) {
         std::cerr << "Error: -m requires an argument!" << '\n';
         return 1;
       }
-    } else if (argv[i] == std::string_view{"-meshfile"}) {
-      if (i + 1 < argc)
-        mesh_file = argv[i + 1];
+    } else if (argv[i] == std::string_view{"-meshid"}) {
+      if (i + 1 < argc) {
+        std::string_view val{argv[++i]};
+        auto [ptr, ec] =
+            std::from_chars(val.data(), val.data() + val.size(), meshid);
 
-      else {
-        std::cerr << "Error: -meshfile requires an argument!" << '\n';
+        if (ec != std::errc() || ptr != val.data() + val.size()) {
+          std::cerr << "Error: -meshid must be a valid positive integer!\n";
+          return 1;
+        }
+      } else {
+        std::cerr << "Error: -meshid requires an argument!\n";
         return 1;
       }
     }
@@ -58,9 +64,10 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  if (mesh_file.empty() && mode != "convergence") {
-    std::cerr << "Error: No mesh file specified! (use -meshfile <file>)"
-              << '\n';
+  if (meshid == 0 && mode != "convergence") {
+    std::cerr
+        << "Error: No mesh id specified! (use -meshid <id>) (id: 1, 2, 3, 4, 5)"
+        << '\n';
 
     return 1;
   }
@@ -75,7 +82,7 @@ int main(int argc, char** argv) {
     nsfem::solvers::solve_stokes(1.0);
   } else if (mode == "chorin") {
     Eigen::setNbThreads(1);
-    solve_chorin(mesh_file);
+    solve_chorin(meshid);
   } else if (mode == "benchmark") {
   } else if (mode == "convergence") {
     const auto start = std::chrono::high_resolution_clock::now();
@@ -106,8 +113,13 @@ int main(int argc, char** argv) {
   return 0;
 }
 
-void solve_chorin(const std::string& mesh_file) {
-  Mesh dfg_mesh = nsfem::parser::read_mesh(mesh_file);
+void solve_chorin(const std::size_t mesh_id) {
+  nsfem::convergence::Convergence conv;
+
+  const std::string& mesh_filename = conv.get_mesh_filenames()[mesh_id - 1];
+  const double mesh_step_size = conv.get_mesh_sizes()[mesh_id - 1];
+
+  Mesh dfg_mesh = nsfem::parser::read_mesh(mesh_filename);
   build_unique_edges_list(dfg_mesh);
 
   const nsfem::fem::P2_FE dfg_velocity_fe;
@@ -125,7 +137,7 @@ void solve_chorin(const std::string& mesh_file) {
       dfg_mesh, dfg_velocity_fe, dfg_pressure_fe, dfg_velocity_dofh,
       dfg_pressure_dofh, dt, nsfem::postprocessing::T,
       nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func,
-      nsfem::postprocessing::viscosity, true);
+      nsfem::postprocessing::viscosity, mesh_id, mesh_step_size, true);
 
   chorin.solve();
 }

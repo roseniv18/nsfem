@@ -4,7 +4,7 @@ project(NSFEM LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 20)
 
-find_package(OpenMP REQUIRED)
+# find_package(OpenMP REQUIRED)
 
 include(FetchContent)
 include(GoogleTest)
@@ -69,7 +69,7 @@ ${CMAKE_CURRENT_SOURCE_DIR}/src
 ${eigen_SOURCE_DIR}
 )
 
-target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
+# target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
 
 # target_compile_options(fem PUBLIC -Wall -Wextra)
 target_compile_options(fem PUBLIC -O3 -march=native)

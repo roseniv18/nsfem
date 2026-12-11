@@ -86,11 +86,11 @@ void Convergence::spatial_convergence() {
     std::cout << "Pressure global DOFs: "
               << dfg_pressure_dofh.get_global_ndofs() << '\n';
 
-    nsfem::solvers::Chorin chorin(mesh, velocity_fe, pressure_fe,
-                                  dfg_velocity_dofh, dfg_pressure_dofh, dt, T,
-                                  nsfem::convergence::ns_u_dir_func,
-                                  nsfem::convergence::ns_p_dir_func,
-                                  nsfem::postprocessing::viscosity, true);
+    nsfem::solvers::Chorin chorin(
+        mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
+        dt, T, nsfem::convergence::ns_u_dir_func,
+        nsfem::convergence::ns_p_dir_func, nsfem::postprocessing::viscosity,
+        i + 1, mesh_sizes.at(i), true);
 
     chorin.solve();
 
@@ -143,8 +143,12 @@ void Convergence::temporal_convergence() {
   temporal_errors.clear();
   temporal_convergences.clear();
 
-  Mesh mesh = nsfem::parser::read_mesh(mesh_filenames.at(3));
-  std::cout << "--- MESH STEP SIZE:  " << mesh_sizes.at(3) << " ---" << '\n';
+  const std::size_t mesh_id = 4;
+  const std::string& mesh_filename = mesh_filenames.at(mesh_id - 1);
+  const double mesh_step_size = mesh_sizes.at(mesh_id - 1);
+
+  Mesh mesh = nsfem::parser::read_mesh(mesh_filename);
+  std::cout << "--- MESH STEP SIZE:  " << mesh_step_size << " ---" << '\n';
 
   nsfem::mesh::build_unique_edges_list(mesh);
 
@@ -158,11 +162,11 @@ void Convergence::temporal_convergence() {
     const double dt = timesteps.at(i);
     std::cout << "--- CURRENT TIME STEP: " << dt << " ---" << '\n';
 
-    nsfem::solvers::Chorin chorin(mesh, velocity_fe, pressure_fe,
-                                  dfg_velocity_dofh, dfg_pressure_dofh, dt, T,
-                                  nsfem::convergence::ns_u_dir_func,
-                                  nsfem::convergence::ns_p_dir_func,
-                                  nsfem::postprocessing::viscosity, false);
+    nsfem::solvers::Chorin chorin(
+        mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
+        dt, T, nsfem::convergence::ns_u_dir_func,
+        nsfem::convergence::ns_p_dir_func, nsfem::postprocessing::viscosity,
+        mesh_id, mesh_step_size, false);
 
     chorin.solve();
 
@@ -506,6 +510,13 @@ double global_l2_err(const Mesh& mesh,
   }
 
   return std::sqrt(l2_error_sq);
+}
+
+const std::vector<double>& Convergence::get_mesh_sizes() const {
+  return mesh_sizes;
+}
+const std::vector<std::string>& Convergence::get_mesh_filenames() const {
+  return mesh_filenames;
 }
 
 /** STOKES

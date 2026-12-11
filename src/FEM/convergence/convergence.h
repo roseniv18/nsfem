@@ -59,6 +59,9 @@ class Convergence {
   void print_errors() const;
   void print_convergences() const;
 
+  const std::vector<double>& get_mesh_sizes() const;
+  const std::vector<std::string>& get_mesh_filenames() const;
+
   double T;
 
  private:

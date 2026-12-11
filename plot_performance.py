@@ -3,15 +3,29 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-
+import argparse
 
 # --------------------------------------------------
 # Configuration
 # --------------------------------------------------
 
-BASE = Path(__file__).resolve().parent / "results"
+parser = argparse.ArgumentParser(description="Generate simulation result plots.")
+
+parser.add_argument(
+    "mesh_id",
+    type=int,
+    help="Mesh identifier (e.g. 1, 2, 3)",
+)
+
+args = parser.parse_args()
+
+BASE = Path(__file__).resolve().parent / f"results_{args.mesh_id}"
 OUTPUT = BASE / "plots"
+
 OUTPUT.mkdir(parents=True, exist_ok=True)
+
+if not BASE.exists():
+    raise FileNotFoundError(f"Results directory does not exist: {BASE}")
 
 
 # --------------------------------------------------

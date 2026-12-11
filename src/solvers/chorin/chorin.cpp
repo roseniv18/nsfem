@@ -11,6 +11,8 @@ Chorin::Chorin(const Mesh& mesh_,
                VecFunction ns_u_dir_func_,
                STFunction ns_p_dir_func_,
                double viscosity_,
+               std::size_t mesh_id_,
+               double mesh_step_size_,
                bool stop_when_stationary_)
     : mesh(mesh_),
       velocity_fe(velocity_fe_),
@@ -23,6 +25,8 @@ Chorin::Chorin(const Mesh& mesh_,
       nv(velocity_dofh_.get_global_ndofs()),
       NV(2 * velocity_dofh_.get_global_ndofs()),
       np(pressure_dofh_.get_global_ndofs()),
+      mesh_id(mesh_id_),
+      mesh_step_size(mesh_step_size_),
       stop_when_stationary(stop_when_stationary_) {
   if (dt_ <= 1e-14 || T_ <= 1e-14)
     throw std::invalid_argument("Timestep dt and time T must be > 0");
@@ -368,18 +372,21 @@ void Chorin::solve() {
   }
 
   // Simulation finished, write performance stats to CSV
-  nsfem::performance::write_timing_stats_to_csv("performance_stats.csv",
-                                                perf_stats);
+  nsfem::performance::write_timing_stats_to_csv(
+      "results_" + std::to_string(mesh_id) + "/performance_stats.csv",
+      perf_stats);
 
-  nsfem::performance::write_cg_iteration_stats_to_csv("cg_iteration_stats.csv",
-                                                      perf_stats);
+  nsfem::performance::write_cg_iteration_stats_to_csv(
+      "results_" + std::to_string(mesh_id) + "/cg_iteration_stats.csv",
+      perf_stats);
 
   nsfem::performance::write_mesh_stats_to_csv(
-      "mesh_stats.csv",
-      nsfem::performance::inspect_mesh(mesh, nv, np, 0.00125, n_steps, dt));
+      "results_" + std::to_string(mesh_id) + "/mesh_stats.csv",
+      nsfem::performance::inspect_mesh(mesh, nv, np, mesh_step_size, n_steps,
+                                       dt));
 
   nsfem::performance::write_matrix_stats_to_csv(
-      "matrix_stats.csv",
+      "results_" + std::to_string(mesh_id) + "/matrix_stats.csv",
       {MM_stats, A_stats, KK_stats, BB_stats, GG_stats, CC_stats});
 }
 

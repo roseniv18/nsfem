@@ -100,7 +100,7 @@ std::size_t estimate_spmatrix_memory_bytes(const SpMatrix& matrix) {
 
 void write_timing_stats_to_csv(const std::string& filename,
                                const PerformanceStats& perf_stats) {
-  std::ofstream file("results/" + filename);
+  std::ofstream file(filename);
 
   if (!file.is_open()) {
     throw std::runtime_error("Failed to open file for writing: " + filename);
@@ -140,7 +140,7 @@ void write_timing_stats_to_csv(const std::string& filename,
 
 void write_cg_iteration_stats_to_csv(const std::string& filename,
                                      const PerformanceStats& perf_stats) {
-  std::ofstream file("results/" + filename);
+  std::ofstream file(filename);
 
   if (!file.is_open()) {
     throw std::runtime_error("Failed to open file for writing: " + filename);
@@ -165,7 +165,7 @@ void write_cg_iteration_stats_to_csv(const std::string& filename,
 
 void write_mesh_stats_to_csv(const std::string& filename,
                              const MeshStats& mesh_stats) {
-  std::ofstream file("results/" + filename);
+  std::ofstream file(filename);
 
   if (!file.is_open()) {
     throw std::runtime_error("Failed to open file for writing: " + filename);
@@ -186,7 +186,7 @@ void write_mesh_stats_to_csv(const std::string& filename,
 
 void write_matrix_stats_to_csv(const std::string& filename,
                                const std::vector<SpMatrixStats>& matrix_stats) {
-  std::ofstream file("results/" + filename);
+  std::ofstream file(filename);
 
   if (!file.is_open()) {
     throw std::runtime_error("Failed to open file for writing: " + filename);

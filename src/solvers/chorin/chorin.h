@@ -35,6 +35,8 @@ class Chorin {
          VecFunction ns_u_dir_func,
          STFunction ns_p_dir_func,
          double viscosity,
+         std::size_t mesh_id,
+         double mesh_step_size,
          bool stop_when_stationary);
 
   const VectorXd& get_velocity() const { return u; }
@@ -77,6 +79,8 @@ class Chorin {
   double monitoring_interval{};
   double viscosity{};
   std::size_t n_steps{};
+  std::size_t mesh_id{};
+  double mesh_step_size{};
   bool stop_when_stationary;
 };
 
