@@ -5,18 +5,29 @@
 #include <array>
 #include <map>
 #include <string>
-#include <unordered_map>
+#include <utility>
 #include <vector>
+
+#include <gmsh.h>
+
+#include "FEM/mapping/phys_node.h"
 #include "math/function.h"
 
-class DOFHandler;
+namespace nsfem::fem {
 class FE;
+class DOFHandler;
+}  // namespace nsfem::fem
+
+namespace nsfem::mapping {
 class FEMap2D;
+}
+
+namespace nsfem::mesh {
 
 enum class ElementType {
   Line2,
-  Triangle3,
   Line3,
+  Triangle3,
   Triangle6,
   Triangle9,
   Triangle10,
@@ -24,35 +35,6 @@ enum class ElementType {
   Triangle15,
   Triangle21
 };
-
-constexpr bool is_triangle(const ElementType type) {
-  switch (type) {
-    case ElementType::Triangle3:
-    case ElementType::Triangle6:
-    case ElementType::Triangle9:
-    case ElementType::Triangle10:
-    case ElementType::Triangle12:
-    case ElementType::Triangle15:
-    case ElementType::Triangle21:
-      return true;
-
-    default:
-      return false;
-  }
-}
-
-constexpr bool is_line(const ElementType type) {
-  switch (type) {
-    case ElementType::Line2:
-    case ElementType::Line3:
-      return true;
-
-    default:
-      return false;
-  }
-}
-
-inline constexpr std::string DIRICHLET = "Dirichlet";
 
 struct Node {
   int tag{};
@@ -96,22 +78,30 @@ struct Element {
  * Physical groups can be used to describe mathematical notions like boundary
  * conditions.
  *
- * ? Note 'tag' is omitted.
- * ? This is because in the unordered_map of physical groups,
- * ? the tag is the given key of the map
- *
  */
-struct PhysicalGroup {
-  int dim;
-  std::string name;
-};
+
+//   gmsh identifies physical groups by (dimension, tag)
+using PhysicalGroupKey = std::pair<int, int>;
 
 struct Mesh {
   std::vector<Node> nodes;
   std::vector<Edge> unique_edges;
   std::vector<Element> elements;
-  std::unordered_map<int, PhysicalGroup> physical_groups;
+  //   key->name map
+  std::map<PhysicalGroupKey, std::string> physical_groups;
 };
+
+void create_unit_square_mesh(const double h,
+                             const int element_order,
+                             const std::string& filename);
+
+void create_dfg_mesh(const double h,
+                     const int element_order,
+                     const std::string& filename);
+
+double triangle_inradius(const Node& a, const Node& b, const Node& c);
+
+double find_min_inradius(const Mesh& mesh);
 
 // get the nodes of an element
 std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh);
@@ -119,15 +109,90 @@ std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh);
 // get the unique edges of the mesh elements
 void build_unique_edges_list(Mesh& mesh);
 
-// get tags of dirichlet dofs
-std::vector<bool> get_dirichlet_dofs(const Mesh& mesh, const DOFHandler& dofh);
+/**
+ *  (Scalar)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups
+ */
+std::vector<bool> get_physical_group_dofs(
+    const Mesh& mesh,
+    const nsfem::fem::DOFHandler& dofh,
+    const std::vector<std::string>& groups);
+
+/**
+ *  (Vector component major ordering)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups. X component DOFs are placed first, Y component DOFs
+ * are placed second: [dof1_x dof2_x ... dofn_x dof1_y dof2_y ... dofn_y]
+ */
+std::vector<bool> get_physical_group_dofs_v(
+    const Mesh& mesh,
+    const nsfem::fem::DOFHandler& dofh,
+    const std::vector<std::string>& groups);
+
+/* Check if element belongs to specified physical group */
+bool belongs_to_physical_group(const Mesh& mesh,
+                               const Element& element,
+                               const std::string& name);
 
 // get values of function at dirichlet nodes
+// scalar value
 std::vector<double> get_dirichlet_values(const Mesh& mesh,
-                                         const FE& fe,
-                                         const DOFHandler& dofh,
+                                         const nsfem::fem::FE& fe,
+                                         const nsfem::fem::DOFHandler& dofh,
                                          const std::vector<bool>& is_dirichlet,
                                          STFunction fn,
                                          double t);
+// 2D vector value (flattened vector with component-major ordering [.. ux .. uy
+// ..])
+std::vector<double> get_dirichlet_values(const Mesh& mesh,
+                                         const nsfem::fem::FE& fe,
+                                         const nsfem::fem::DOFHandler& dofh,
+                                         const std::vector<bool>& is_dirichlet,
+                                         VecFunction fn,
+                                         double t);
+
+/**
+ * Check if provided element's type is a triangular type
+ */
+constexpr bool is_triangle_type(const ElementType type) {
+  switch (type) {
+    case ElementType::Triangle3:
+    case ElementType::Triangle6:
+    case ElementType::Triangle9:
+    case ElementType::Triangle10:
+    case ElementType::Triangle12:
+    case ElementType::Triangle15:
+    case ElementType::Triangle21:
+      return true;
+
+    default:
+      return false;
+  }
+}
+/**
+ * Check for 3 things that define a triangle:
+ * - ElementType should be a Triangular element (see is_triangle_type)
+ * - Element should be 2D
+ */
+constexpr bool is_triangle(const Element& element) {
+  return is_triangle_type(element.type) && element.dim == 2;
+}
+
+/**
+ * Check if provided element's type is a line type
+ */
+constexpr bool is_line_type(const ElementType type) {
+  switch (type) {
+    case ElementType::Line2:
+    case ElementType::Line3:
+      return true;
+
+    default:
+      return false;
+  }
+}
+
+}  // namespace nsfem::mesh
 
 #endif

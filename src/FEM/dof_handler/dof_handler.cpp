@@ -2,6 +2,10 @@
 #include <limits>
 #include "mesh/mesh.h"
 
+namespace nsfem::fem {
+using nsfem::mesh::Mesh, nsfem::mesh::Element, nsfem::mesh::Node,
+    nsfem::mesh::Edge, nsfem::mesh::is_triangle_type;
+
 constexpr std::size_t invalid_dof = std::numeric_limits<std::size_t>::max();
 
 DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
@@ -9,14 +13,17 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
   const int local_ndofs = element.get_ndofs();
   const std::vector<DOF> fe_dofs = element.get_dofs();
 
+  const std::size_t n_nodes = mesh.nodes.size();
+  const std::size_t n_uedges = mesh.unique_edges.size();
+
   //   Determine the number of global DOFs
   // Create a vector that maps geometric nodes to unique vertex DOFs
-  node_to_vertex_dof.assign(mesh.nodes.size(), invalid_dof);
+  node_to_vertex_dof.assign(n_nodes, invalid_dof);
 
   std::size_t n_vertex_dofs = 0;
 
   for (const Element& el : mesh.elements) {
-    if (!is_triangle(el.type))
+    if (!is_triangle_type(el.type))
       continue;
 
     //   The first 3 nodes are always vertices
@@ -36,13 +43,13 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
   global_ndofs = n_vertex_dofs;
 
   if (element.has_edge_dofs())
-    global_ndofs += element.n_edge_dofs() * mesh.unique_edges.size();
+    global_ndofs += element.n_edge_dofs() * n_uedges;
 
-  edge_global_dofs.resize(mesh.unique_edges.size());
+  edge_global_dofs.resize(n_uedges);
   const std::size_t dofs_per_edge = element.n_edge_dofs();
   std::size_t next_dof = n_vertex_dofs;
 
-  for (std::size_t e = 0; e < mesh.unique_edges.size(); e++) {
+  for (std::size_t e = 0; e < n_uedges; e++) {
     auto& edge_dofs = edge_global_dofs.at(e);
 
     edge_dofs.resize(dofs_per_edge);
@@ -66,7 +73,7 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
   for (std::size_t e = 0; e < nelements; e++) {
     const Element& mesh_element = mesh.elements.at(e);
 
-    if (!is_triangle(mesh_element.type))
+    if (!is_triangle_type(mesh_element.type))
       continue;
 
     // Each element is described by a set of global DOFs (mapping vector)
@@ -89,7 +96,7 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
           mapping.at(dof.local_index) = node_to_vertex_dof.at(node_id);
           break;
         }
-        //   Global Edge DOF index are offset with
+        //   Global Edge DOF index are offset with n_vertex_dofs (next_dof)
         case DOFLoc::Edge: {
           const std::size_t edge_id =
               mesh_element.edge_ids.at(dof.entity_index);
@@ -115,7 +122,7 @@ std::size_t DOFHandler::get_global_ndofs() const {
   return global_ndofs;
 }
 
-std::vector<std::size_t> DOFHandler::get_element_dof_indices(
+const std::vector<std::size_t>& DOFHandler::get_element_dof_indices(
     std::size_t element_id) const {
   return element_dof_indices.at(element_id);
 }
@@ -132,7 +139,7 @@ std::size_t DOFHandler::get_vertex_dof_index(
   return dof;
 }
 
-std::vector<std::size_t> DOFHandler::get_edge_dof_indices(
+const std::vector<std::size_t>& DOFHandler::get_edge_dof_indices(
     const std::size_t endpoint_a,
     const std::size_t endpoint_b) const {
   for (std::size_t e = 0; e < mesh.unique_edges.size(); e++) {
@@ -148,3 +155,32 @@ std::vector<std::size_t> DOFHandler::get_edge_dof_indices(
 
   throw std::invalid_argument("Edge not found in mesh.unique_edges");
 }
+
+std::size_t component_major_global_dof(
+    const std::size_t& local_dof,
+    const std::size_t& n_local_scalar_dofs,
+    const std::size_t& n_global_scalar_dofs,
+    const std::vector<std::size_t>& element_scalar_dofs) {
+  if (n_local_scalar_dofs != element_scalar_dofs.size())
+    throw std::invalid_argument("Invalid scalar DOF mapping!");
+
+  if (local_dof >= 2 * n_local_scalar_dofs)
+    throw std::out_of_range("Invalid local vector DOF!");
+
+  const bool is_y_comp = local_dof >= n_local_scalar_dofs;
+
+  const int scalar_local_dof =
+      is_y_comp ? local_dof - n_local_scalar_dofs : local_dof;
+
+  const std::size_t scalar_global_dof =
+      element_scalar_dofs.at(scalar_local_dof);
+
+  if (scalar_global_dof >= n_global_scalar_dofs)
+    throw std::out_of_range("Invalid global scalar DOF!");
+
+  const std::size_t offset = is_y_comp ? n_global_scalar_dofs : 0;
+
+  return scalar_global_dof + offset;
+}
+
+}  // namespace nsfem::fem

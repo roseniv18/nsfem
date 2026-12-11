@@ -1,6 +1,7 @@
 #include "parser.h"
 #include "helpers/helpers.h"
 
+namespace nsfem::parser {
 std::size_t local_node_count(ElementType type) {
   switch (type) {
     case ElementType::Line2:
@@ -60,12 +61,12 @@ void read_entity_block_header(std::ifstream& file, EntitySectionHeader& e) {
   file >> e.num_points >> e.num_curves >> e.num_surfaces >> e.num_volumes;
 }
 
-std::unordered_map<int, PhysicalGroup> read_physical_names(
+std::map<PhysicalGroupKey, std::string> read_physical_names(
     std::ifstream& file) {
   int num_groups{};
   file >> num_groups;
 
-  std::unordered_map<int, PhysicalGroup> pgs;
+  std::map<PhysicalGroupKey, std::string> pgs;
 
   for (int i = 0; i < num_groups; i++) {
     int dim{}, tag{};
@@ -73,23 +74,40 @@ std::unordered_map<int, PhysicalGroup> read_physical_names(
 
     file >> dim >> tag >> name;
 
-    PhysicalGroup pg{};
-    pg.dim = dim;
     // .msh stores the names surrounded by quotes
-    pg.name = strip_quotes(name);
+    name = strip_quotes(name);
 
-    pgs[tag] = pg;
+    pgs[{dim, tag}] = name;
   }
 
   return pgs;
 }
 
-Mesh read_mesh(std::ifstream& file,
-               const EntityPhysicalTags& entities,
-               const std::unordered_map<int, PhysicalGroup>& physical_groups) {
-  Mesh mesh{};
-  std::unordered_map<int, std::size_t> node_index{};
+Mesh read_mesh(const std::string& filename) {
+  std::ifstream file(filename);
+
+  if (!file.is_open()) {
+    throw std::runtime_error("Could not open " + filename);
+  }
+
+  Mesh mesh;
+  std::map<int, std::size_t> node_index{};
   std::string line{};
+
+  EntitySectionHeader entities_header{};
+  EntityPhysicalTags entities{};
+  std::map<PhysicalGroupKey, std::string> physical_groups;
+
+  // $PhysicalNames and $Entities must be read before parsing elements.
+  while (std::getline(file, line)) {
+    if (line == "$PhysicalNames") {
+      physical_groups = read_physical_names(file);
+    } else if (line == "$Entities") {
+      read_entity_block_header(file, entities_header);
+      entities = read_entities(file, entities_header);
+      break;
+    }
+  }
 
   mesh.physical_groups = physical_groups;
 
@@ -106,6 +124,7 @@ Mesh read_mesh(std::ifstream& file,
     }
   }
 
+  file.close();
   return mesh;
 }
 
@@ -192,7 +211,7 @@ std::vector<int> get_physical_tags(const EntityPhysicalTags& entities,
 
 void read_nodes(std::ifstream& file,
                 Mesh& mesh,
-                std::unordered_map<int, std::size_t>& node_index,
+                std::map<int, std::size_t>& node_index,
                 SectionHeader& nh) {
   // reserve memory for storing the nodes
   mesh.nodes.reserve(nh.num_objects);
@@ -224,7 +243,7 @@ void read_nodes(std::ifstream& file,
 
 void read_elements(std::ifstream& file,
                    Mesh& mesh,
-                   std::unordered_map<int, std::size_t>& node_index,
+                   std::map<int, std::size_t>& node_index,
                    SectionHeader& eh,
                    const EntityPhysicalTags& entities) {
   // reserve memory for storing the elements
@@ -271,9 +290,9 @@ void print_mesh(const Mesh& mesh) {
 
   std::cout << "\nPhysical groups:\n";
 
-  for (const auto& [tag, pg] : mesh.physical_groups) {
-    std::cout << "tag = " << tag << ", dim = " << pg.dim
-              << ", name = " << pg.name << '\n';
+  for (const auto& [pg_key, pg_name] : mesh.physical_groups) {
+    std::cout << "tag = " << pg_key.second << ", dim = " << pg_key.first
+              << ", name = " << pg_name << '\n';
   }
 
   std::cout << "\nElements\n";
@@ -321,7 +340,7 @@ void print_mesh(const Mesh& mesh) {
 
     for (int tag : e.physical_tags) {
       std::cout << "    physical tag = " << tag
-                << ", name = " << mesh.physical_groups.at(tag).name << '\n';
+                << ", name = " << mesh.physical_groups.at({e.dim, tag}) << '\n';
     }
   }
 
@@ -333,3 +352,5 @@ void print_mesh(const Mesh& mesh) {
 
   std::cout << "\n\n";
 }
+
+}  // namespace nsfem::parser

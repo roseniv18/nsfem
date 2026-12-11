@@ -1,9 +1,105 @@
 
 #include "mesh/mesh.h"
 
-#include "FEM/dof_handler/dof_handler.h"
+#include <iostream>
+#include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "FEM/mapping/fe_mapping.h"
+namespace nsfem::mesh {
+void create_unit_square_mesh(const double h,
+                             const int element_order,
+                             const std::string& filename) {
+  if (h <= 0.0)
+    throw std::invalid_argument(
+        "Cannot initialize mesh with non-positive step size!");
+
+  if (element_order < 1 || element_order > 2)
+    throw std::invalid_argument(
+        "Please specify a correct element order (1, 2, 3) for the mesh!");
+
+  gmsh::clear();
+  gmsh::model::add("unit_square");
+
+  // points
+  const int p1 = gmsh::model::geo::addPoint(0.0, 0.0, 0.0, h, 1);
+  const int p2 = gmsh::model::geo::addPoint(1.0, 0.0, 0.0, h, 2);
+  const int p3 = gmsh::model::geo::addPoint(1.0, 1.0, 0.0, h, 3);
+  const int p4 = gmsh::model::geo::addPoint(0.0, 1.0, 0.0, h, 4);
+
+  // lines
+  const int bottom = gmsh::model::geo::addLine(p1, p2, 1);
+  const int right = gmsh::model::geo::addLine(p2, p3, 2);
+  const int top = gmsh::model::geo::addLine(p3, p4, 3);
+  const int left = gmsh::model::geo::addLine(p4, p1, 4);
+
+  // surface
+  const int loop =
+      gmsh::model::geo::addCurveLoop({bottom, right, top, left}, 1);
+  const int surface = gmsh::model::geo::addPlaneSurface({loop}, 1);
+
+  // physical groups
+  gmsh::model::geo::addPhysicalGroup(1, {bottom}, -1, "Bottom");
+  gmsh::model::geo::addPhysicalGroup(1, {right}, -1, "Right");
+  gmsh::model::geo::addPhysicalGroup(1, {top}, -1, "Top");
+  gmsh::model::geo::addPhysicalGroup(1, {left}, -1, "Left");
+  gmsh::model::geo::addPhysicalGroup(1, {bottom, right, top, left}, -1,
+                                     "Dirichlet");
+  gmsh::model::geo::addPhysicalGroup(2, {surface}, -1, "Domain");
+
+  gmsh::model::geo::synchronize();
+
+  // mesh options
+  gmsh::option::setNumber("Mesh.ElementOrder", element_order);
+
+  if (element_order > 1)
+    gmsh::option::setNumber("Mesh.HighOrderOptimize", 2);
+
+  gmsh::model::mesh::generate(2);
+
+  gmsh::write(filename);
+}
+
+double triangle_inradius(const Node& a, const Node& b, const Node& c) {
+  const double twice_area =
+      std::abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+
+  const double perimeter = std::hypot(b.x - a.x, b.y - a.y) +
+                           std::hypot(c.x - b.x, c.y - b.y) +
+                           std::hypot(a.x - c.x, a.y - c.y);
+
+  if (twice_area <= 1e-14 || perimeter <= 1e-14) {
+    std::cout << "Triangle info: " << '\n';
+    std::cout << "Vertex 1: (" << a.x << ", " << a.y << ")" << '\n';
+    std::cout << "Vertex 2: (" << b.x << ", " << b.y << ")" << '\n';
+    std::cout << "Vertex 3: (" << c.x << ", " << c.y << ")" << '\n';
+    std::cout << "Computed area*2: " << twice_area << '\n';
+    std::cout << "Computed perimeter: " << perimeter << '\n';
+
+    throw std::runtime_error("Degenerate triangle found!");
+  }
+
+  return twice_area / perimeter;
+}
+
+double find_min_inradius(const Mesh& mesh) {
+  double min_inradius = std::numeric_limits<double>::max();
+
+  for (const Element& element : mesh.elements) {
+    if (!is_triangle_type(element.type))
+      continue;
+
+    // Get the three vertex coordinates.
+    const Node& p1 = mesh.nodes.at(element.node_ids.at(0));
+    const Node& p2 = mesh.nodes.at(element.node_ids.at(1));
+    const Node& p3 = mesh.nodes.at(element.node_ids.at(2));
+
+    const double radius = triangle_inradius(p1, p2, p3);
+
+    min_inradius = std::min(min_inradius, radius);
+  }
+
+  return min_inradius;
+}
 
 std::vector<Node> get_element_nodes(const Element& element, const Mesh& mesh) {
   std::vector<Node> nodes{};
@@ -69,23 +165,37 @@ void build_unique_edges_list(Mesh& mesh) {
   }
 }
 
-std::vector<bool> get_dirichlet_dofs(const Mesh& mesh, const DOFHandler& dofh) {
-  std::vector<bool> is_dirichlet(dofh.get_global_ndofs(), false);
+/**
+ *  (Scalar)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups
+ */
+std::vector<bool> get_physical_group_dofs(
+    const Mesh& mesh,
+    const nsfem::fem::DOFHandler& dofh,
+    const std::vector<std::string>& groups) {
+  std::vector<bool> belongs_to_groups(dofh.get_global_ndofs(), false);
 
   for (const Element& element : mesh.elements) {
-    if (!is_line(element.type))
+    if (!is_line_type(element.type))
       continue;
 
-    bool is_dirichlet_boundary = false;
+    bool belongs = false;
 
     for (const int tag : element.physical_tags) {
-      if (mesh.physical_groups.at(tag).name == DIRICHLET) {
-        is_dirichlet_boundary = true;
+      const auto& element_physical_group =
+          mesh.physical_groups.at({element.dim, tag});
+
+      const auto& it =
+          find(groups.begin(), groups.end(), element_physical_group);
+
+      if (it != groups.end()) {
+        belongs = true;
         break;
       }
     }
 
-    if (!is_dirichlet_boundary)
+    if (!belongs)
       continue;
 
     //   Mark the 2 endpoint vertex DOFS
@@ -93,7 +203,7 @@ std::vector<bool> get_dirichlet_dofs(const Mesh& mesh, const DOFHandler& dofh) {
       const std::size_t node_id = element.node_ids.at(i);
       const std::size_t dof = dofh.get_vertex_dof_index(node_id);
 
-      is_dirichlet.at(dof) = true;
+      belongs_to_groups.at(dof) = true;
     }
 
     // Mark edge DOFs
@@ -101,15 +211,89 @@ std::vector<bool> get_dirichlet_dofs(const Mesh& mesh, const DOFHandler& dofh) {
                                                      element.node_ids.at(1));
 
     for (const std::size_t dof : edge_dofs)
-      is_dirichlet.at(dof) = true;
+      belongs_to_groups.at(dof) = true;
   }
 
-  return is_dirichlet;
+  return belongs_to_groups;
+}
+
+/**
+ *  (Vector component major ordering)
+ * returns a vector / mask which marks the global DOFs belonging to the given
+ * set of physical groups. X component DOFs are placed first, Y component DOFs
+ * are placed second: [dof1_x dof2_x ... dofn_x dof1_y dof2_y ... dofn_y]
+ */
+std::vector<bool> get_physical_group_dofs_v(
+    const Mesh& mesh,
+    const nsfem::fem::DOFHandler& dofh,
+    const std::vector<std::string>& groups) {
+  const std::size_t ndofs = dofh.get_global_ndofs();
+  const std::size_t NDOFS = 2 * ndofs;
+
+  std::vector<bool> belongs_to_groups(NDOFS, false);
+
+  for (const Element& element : mesh.elements) {
+    if (!is_line_type(element.type))
+      continue;
+
+    bool belongs = false;
+
+    for (const int tag : element.physical_tags) {
+      const auto& element_physical_group =
+          mesh.physical_groups.at({element.dim, tag});
+
+      const auto& it =
+          find(groups.begin(), groups.end(), element_physical_group);
+
+      if (it != groups.end()) {
+        belongs = true;
+        break;
+      }
+    }
+
+    if (!belongs)
+      continue;
+
+    //   Mark the 2 endpoint vertex DOFS
+    for (std::size_t i = 0; i < 2; i++) {
+      const std::size_t node_id = element.node_ids.at(i);
+      const std::size_t dof = dofh.get_vertex_dof_index(node_id);
+
+      belongs_to_groups.at(dof) = true;
+      belongs_to_groups.at(dof + ndofs) = true;
+    }
+
+    // Mark edge DOFs
+    const auto edge_dofs = dofh.get_edge_dof_indices(element.node_ids.at(0),
+                                                     element.node_ids.at(1));
+
+    for (const std::size_t dof : edge_dofs) {
+      belongs_to_groups.at(dof) = true;
+      belongs_to_groups.at(dof + ndofs) = true;
+    }
+  }
+
+  return belongs_to_groups;
+}
+
+/* Check if element belongs to specified physical group */
+bool belongs_to_physical_group(const Mesh& mesh,
+                               const Element& element,
+                               const std::string& group_name) {
+  for (const int tag : element.physical_tags) {
+    const auto it = mesh.physical_groups.find({element.dim, tag});
+
+    if (it != mesh.physical_groups.end() && it->second == group_name) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 std::vector<double> get_dirichlet_values(const Mesh& mesh,
-                                         const FE& fe,
-                                         const DOFHandler& dofh,
+                                         const nsfem::fem::FE& fe,
+                                         const nsfem::fem::DOFHandler& dofh,
                                          const std::vector<bool>& is_dirichlet,
                                          STFunction fn,
                                          double t) {
@@ -132,14 +316,14 @@ std::vector<double> get_dirichlet_values(const Mesh& mesh,
   for (std::size_t e = 0; e < mesh.elements.size(); e++) {
     const Element& element = mesh.elements.at(e);
 
-    if (!is_triangle(element.type))
+    if (!is_triangle_type(element.type))
       continue;
 
-    const auto geo_fe = FE::build_geo_type(element.type);
+    const auto geo_fe = nsfem::fem::FE::build_geo_type(element.type);
 
     const auto element_nodes = get_element_nodes(element, mesh);
 
-    const FEMap2D mapping(element, element_nodes, *geo_fe);
+    const nsfem::mapping::FEMap2D mapping(element, element_nodes, *geo_fe);
 
     const auto element_dofs = dofh.get_element_dof_indices(e);
 
@@ -157,3 +341,64 @@ std::vector<double> get_dirichlet_values(const Mesh& mesh,
 
   return values;
 }
+
+std::vector<double> get_dirichlet_values(const Mesh& mesh,
+                                         const nsfem::fem::FE& fe,
+                                         const nsfem::fem::DOFHandler& dofh,
+                                         const std::vector<bool>& is_dirichlet,
+                                         VecFunction fn,
+                                         double t) {
+  const std::size_t global_ndofs = dofh.get_global_ndofs();
+
+  // The mask contains scalar geometric DOFs
+  if (is_dirichlet.size() != global_ndofs) {
+    throw std::invalid_argument(
+        "Dirichlet DOF count does not match global "
+        "DOF count [VECTOR]");
+  }
+
+  // Component-major: [values_x, values_y]
+  std::vector<double> values(2 * global_ndofs, 0.0);
+
+  const auto ref_nodes = fe.get_ref_nodes();
+
+  if (ref_nodes.size() != static_cast<std::size_t>(fe.get_ndofs())) {
+    throw std::runtime_error(
+        "Reference node count does not match "
+        "Finite Element DOF count");
+  }
+
+  for (std::size_t e = 0; e < mesh.elements.size(); ++e) {
+    const Element& element = mesh.elements.at(e);
+
+    if (!is_triangle_type(element.type))
+      continue;
+
+    const auto element_nodes = get_element_nodes(element, mesh);
+
+    const auto geo_fe = nsfem::fem::FE::build_geo_type(element.type);
+
+    const nsfem::mapping::FEMap2D mapping(element, element_nodes, *geo_fe);
+
+    const auto element_dofs = dofh.get_element_dof_indices(e);
+
+    for (std::size_t i = 0; i < element_dofs.size(); ++i) {
+      const std::size_t global_dof = element_dofs.at(i);
+
+      if (!is_dirichlet.at(global_dof))
+        continue;
+
+      const auto phys_point = mapping.physical_point(ref_nodes.at(i));
+
+      const Eigen::Vector2d value = fn(phys_point.x, phys_point.y, t);
+
+      values.at(global_dof) = value.x();
+
+      values.at(global_ndofs + global_dof) = value.y();
+    }
+  }
+
+  return values;
+}
+
+}  // namespace nsfem::mesh

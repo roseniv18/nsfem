@@ -1,143 +1,143 @@
 #include <Eigen/Dense>
-#include <algorithm>
-#include <cmath>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <unordered_map>
-#include <vector>
+
+#include <gmsh.h>
 
 #include "FEM/convergence/convergence.h"
+#include "FEM/finite_element/P1_element.h"
+#include "FEM/finite_element/P2_element.h"
 #include "mesh/parser.h"
+#include "performance/performance.h"
+#include "solvers/chorin/chorin.h"
 #include "solvers/heat_eq/heat_eq.h"
 #include "solvers/poisson/poisson.h"
+#include "solvers/stokes/stokes.h"
 
 using Eigen::VectorXd;
 
-int main() {
-  // --------------------------------------------------------------------------
-  // Read mesh
-  // --------------------------------------------------------------------------
+void solve_chorin(const std::size_t mesh_id);
 
-  std::ifstream file("square.msh");
+int main(int argc, char** argv) {
+  constexpr std::array<std::string_view, 6> valid_modes{
+      "poisson", "heateq", "stokes", "chorin", "benchmark", "convergence"};
 
-  if (!file.is_open()) {
-    std::cerr << "Could not open square.msh\n";
-    return 1;
-  }
+  std::string mode{};
+  std::size_t meshid{};
 
-  std::string line;
-  EntitySectionHeader entities_header{};
-  EntityPhysicalTags entities{};
-  std::unordered_map<int, PhysicalGroup> physical_groups{};
+  for (int i = 1; i < argc; i++) {
+    if (argv[i] == std::string_view{"-m"}) {
+      if (i + 1 < argc)
+        mode = argv[i + 1];
 
-  // $PhysicalNames and $Entities must be read before parsing elements.
-  while (std::getline(file, line)) {
-    if (line == "$PhysicalNames") {
-      physical_groups = read_physical_names(file);
-    } else if (line == "$Entities") {
-      read_entity_block_header(file, entities_header);
-      entities = read_entities(file, entities_header);
-      break;
+      else {
+        std::cerr << "Error: -m requires an argument!" << '\n';
+        return 1;
+      }
+    } else if (argv[i] == std::string_view{"-meshid"}) {
+      if (i + 1 < argc) {
+        std::string_view val{argv[++i]};
+        auto [ptr, ec] =
+            std::from_chars(val.data(), val.data() + val.size(), meshid);
+
+        if (ec != std::errc() || ptr != val.data() + val.size()) {
+          std::cerr << "Error: -meshid must be a valid positive integer!\n";
+          return 1;
+        }
+      } else {
+        std::cerr << "Error: -meshid requires an argument!\n";
+        return 1;
+      }
     }
   }
 
-  Mesh mesh = read_mesh(file, entities, physical_groups);
+  if (mode.empty()) {
+    std::cerr << "Error: No mode specified! (use -m <mode>)" << '\n';
+    std::cout << "Supported modes are: " << '\n';
 
-  print_mesh(mesh);
+    for (int i = 0; i < valid_modes.size(); i++) {
+      std::cout << valid_modes[i] << '\n';
+    }
 
-  build_unique_edges_list(mesh);
-
-  std::cout << "Number of elements: " << mesh.elements.size() << '\n';
-  std::cout << "Number of unique edges: " << mesh.unique_edges.size() << '\n';
-  std::cout << "Edge ids of element 213: "
-            << mesh.elements.at(213).edge_ids.at(0) << " "
-            << mesh.elements.at(213).edge_ids.at(1) << " "
-            << mesh.elements.at(213).edge_ids.at(2) << '\n';
-
-  file.close();
-
-  // SET THE FINITE ELEMENT TYPE
-  const std::unique_ptr<FE> fe = FE::build_fe_type(FEType::P2);
-  // GENERATE DOFHANDLER
-  const DOFHandler dofh(mesh, *fe);
-
-  // --------------------------------------------------------------------------
-  // Poisson
-  // --------------------------------------------------------------------------
-
-  std::cout << "========================================\n";
-  std::cout << "Poisson equation\n";
-  std::cout << "========================================\n";
-
-  Poisson poisson(mesh, *fe, dofh, func, dir_func);
-
-  const VectorXd poisson_sol = poisson.solve();
-
-  const VectorXd poisson_exact = analytical_sol(mesh, *fe, dofh, sol_func, 0.0);
-
-  std::cout << "----------\n";
-  std::cout << "L2 error = "
-            << global_l2_err(mesh, *fe, dofh, poisson_sol, sol_func, 0.0)
-            << '\n';
-
-  double poisson_max_error = 0.0;
-
-  std::cout << "poisson_sol.size() = " << poisson_sol.size() << '\n';
-  std::cout << "mesh.nodes.size() = " << mesh.nodes.size() << '\n';
-  std::cout << "global ndofs = " << dofh.get_global_ndofs() << '\n';
-
-  for (Eigen::Index i = 0; i < poisson_sol.size(); ++i) {
-    poisson_max_error = std::max(poisson_max_error,
-                                 std::abs(poisson_sol(i) - poisson_exact(i)));
+    return 1;
   }
 
-  std::cout << "Max nodal error = " << poisson_max_error << '\n';
+  if (meshid == 0 && mode != "convergence") {
+    std::cerr
+        << "Error: No mesh id specified! (use -meshid <id>) (id: 1, 2, 3, 4, 5)"
+        << '\n';
 
-  auto [poisson_min_it, poisson_max_it] =
-      std::minmax_element(poisson_sol.begin(), poisson_sol.end());
+    return 1;
+  }
 
-  std::cout << "FEM min = " << *poisson_min_it << '\n';
-  std::cout << "FEM max = " << *poisson_max_it << '\n';
+  gmsh::initialize();
 
-  // --------------------------------------------------------------------------
-  // Heat equation
-  // --------------------------------------------------------------------------
+  if (mode == "poisson") {
+    nsfem::solvers::solve_poisson();
+  } else if (mode == "heateq") {
+    nsfem::solvers::solve_heat_eq(0.01, 1.0);
+  } else if (mode == "stokes") {
+    nsfem::solvers::solve_stokes(1.0);
+  } else if (mode == "chorin") {
+    Eigen::setNbThreads(1);
+    solve_chorin(meshid);
+  } else if (mode == "benchmark") {
+  } else if (mode == "convergence") {
+    const auto start = std::chrono::high_resolution_clock::now();
 
-  std::cout << "\n========================================\n";
-  std::cout << "Heat equation\n";
-  std::cout << "========================================\n";
+    nsfem::convergence::Convergence convergence_dfg;
 
-  constexpr double dt = 0.01;
-  constexpr double T = 1.0;
+    convergence_dfg.temporal_convergence();
 
-  HeatEq heat_eq(mesh, *fe, ElementType::Triangle3, dofh, dt, T, h_func,
-                 h_dir_func);
+    convergence_dfg.print_results();
+    convergence_dfg.print_errors();
+    convergence_dfg.print_convergences();
 
-  const VectorXd heat_sol = heat_eq.solve();
+    const auto end = std::chrono::high_resolution_clock::now();
 
-  std::cout << "----------\n";
-  std::cout << "L2 error = "
-            << global_l2_err(mesh, *fe, dofh, heat_sol, h_sol_func, T) << '\n';
+    const auto study_duration =
+        std::chrono::duration_cast<std::chrono::seconds>(end - start);
 
-  //   double heat_max_error = 0.0;
+    std::cout << "Convergence study for Chorin took " << study_duration << " s"
+              << '\n';
+  } else {
+    std::cerr << "Invalid mode specified!" << '\n';
+    return 1;
+  }
 
-  //   for (std::size_t i = 0; i < heat_sol.size(); ++i) {
-  //     const Node& node = mesh.nodes.at(i);
+  std::cout << "Eigen threads: " << Eigen::nbThreads() << '\n';
 
-  //     const double exact = h_sol_func(node.x, node.y, T);
-
-  //     heat_max_error = std::max(heat_max_error, std::abs(heat_sol(i) -
-  //     exact));
-  //   }
-
-  //   std::cout << "Max nodal error = " << heat_max_error << '\n';
-
-  //   auto [heat_min_it, heat_max_it] =
-  //       std::minmax_element(heat_sol.begin(), heat_sol.end());
-
-  //   std::cout << "FEM min = " << *heat_min_it << '\n';
-  //   std::cout << "FEM max = " << *heat_max_it << '\n';
-
+  gmsh::finalize();
   return 0;
+}
+
+void solve_chorin(const std::size_t mesh_id) {
+  nsfem::convergence::Convergence conv;
+
+  const std::string& mesh_filename = conv.get_mesh_filenames()[mesh_id - 1];
+  const double mesh_step_size = conv.get_mesh_sizes()[mesh_id - 1];
+
+  Mesh dfg_mesh = nsfem::parser::read_mesh(mesh_filename);
+  build_unique_edges_list(dfg_mesh);
+
+  const nsfem::fem::P2_FE dfg_velocity_fe;
+  const nsfem::fem::P1_FE dfg_pressure_fe;
+
+  const DOFHandler dfg_velocity_dofh(dfg_mesh, dfg_velocity_fe);
+  const DOFHandler dfg_pressure_dofh(dfg_mesh, dfg_pressure_fe);
+
+  //   timestep
+  const double dt = nsfem::solvers::Chorin::find_max_cfl_timestep(
+      dfg_mesh, nsfem::postprocessing::viscosity, nsfem::postprocessing::Umax,
+      nsfem::postprocessing::cfl_dt_factor);
+
+  nsfem::solvers::Chorin chorin(
+      dfg_mesh, dfg_velocity_fe, dfg_pressure_fe, dfg_velocity_dofh,
+      dfg_pressure_dofh, dt, nsfem::postprocessing::T,
+      nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func,
+      nsfem::postprocessing::viscosity, mesh_id, mesh_step_size, true);
+
+  chorin.solve();
 }

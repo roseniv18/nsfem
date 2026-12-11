@@ -1,5 +1,6 @@
 #include "P2_element.h"
 
+namespace nsfem::fem {
 P2_FE::P2_FE()
     : dofs({{0, DOFLoc::Vertex, 0},
             {1, DOFLoc::Vertex, 1},
@@ -75,7 +76,7 @@ std::vector<std::vector<double>> P2_FE::bfs_at_quad(
   // matrix with dimensions n_dofs x n_quads
   std::vector<std::vector<double>> vals(n_dofs, std::vector<double>(n_quads));
 
-  for (std::size_t i = 0; i < n_dofs; i++) {
+  for (int i = 0; i < n_dofs; i++) {
     for (std::size_t j = 0; j < n_quads; j++) {
       const RefNode& pt = quad_nodes.at(j);
 
@@ -95,3 +96,5 @@ bool P2_FE::has_edge_dofs() const {
 std::size_t P2_FE::n_edge_dofs() const {
   return 1;
 }
+
+}  // namespace nsfem::fem

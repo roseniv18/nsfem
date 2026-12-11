@@ -1,32 +1,33 @@
 #include "heat_eq.h"
 
+namespace nsfem::solvers {
+using namespace nsfem::assembly;
+using nsfem::convergence::h_initial_func;
+using nsfem::fem::FE, nsfem::fem::DOFHandler;
+using nsfem::mapping::FEMap2D;
+
 HeatEq::HeatEq(const Mesh& mesh_,
                const FE& fe_,
-               const ElementType& geo_type_,
                const DOFHandler& dofh_,
                double dt_,
                double T_,
                STFunction h_func_,
                STFunction h_dir_func_)
-    : mesh(mesh_), fe(fe_), geo_type(geo_type_), dofh(dofh_) {
-  if (!is_triangle(geo_type))
-    throw std::invalid_argument(
-        "Heat solver only accepts triangular mesh elements");
-
+    : mesh(mesh_),
+      fe(fe_),
+      dofh(dofh_),
+      h_func(h_func_),
+      h_dir_func(h_dir_func_) {
   if (dt_ <= 1e-14 || T_ <= 1e-14)
     throw std::invalid_argument("Timestep dt and time T must be > 0");
 
   dt = dt_;
   T = T_;
   n_steps = static_cast<int>(T_ / dt_);
-  h_func = std::move(h_func_);
-  h_dir_func = std::move(h_dir_func_);
 
   const int global_ndofs = dofh.get_global_ndofs();
-  const auto geo_fe = FE::build_geo_type(geo_type);
 
-  initial_condition =
-      interpolate_at_dofs(mesh, fe, *geo_fe, dofh, h_initial_func, 0.0);
+  initial_condition = interpolate_at_dofs(mesh, fe, dofh, h_initial_func, 0.0);
 
   rhs_vec.resize(global_ndofs);
 }
@@ -34,20 +35,16 @@ HeatEq::HeatEq(const Mesh& mesh_,
 void HeatEq::update_rhs(double t) {
   rhs_vec.setZero();
 
-  const auto geo_fe = FE::build_geo_type(geo_type);
-
   for (std::size_t e = 0; e < mesh.elements.size(); e++) {
     const Element& element = mesh.elements.at(e);
 
-    if (!is_triangle(element.type))
+    if (!is_triangle_type(element.type))
       continue;
-
-    if (element.type != geo_type)
-      throw std::runtime_error(
-          "Triangle element does not match geometry FE type");
 
     const auto element_nodes = get_element_nodes(element, mesh);
     const auto element_global_dofs = dofh.get_element_dof_indices(e);
+
+    const auto geo_fe = FE::build_geo_type(element.type);
 
     FEMap2D mapping(element, element_nodes, *geo_fe);
 
@@ -76,8 +73,8 @@ void HeatEq::update_rhs(double t) {
 
 VectorXd HeatEq::solve() {
   // Assemble matrices
-  SparseMatrix K = asm_global_stiffness_matr(mesh, fe, dofh);
-  SparseMatrix M = asm_global_mass_matr(mesh, fe, dofh);
+  SparseMatrix K = asm_stiffness_matrix(mesh, fe, dofh);
+  SparseMatrix M = asm_mass_matrix(mesh, fe, dofh);
 
   // Initial condition
   VectorXd u = initial_condition;
@@ -92,7 +89,8 @@ VectorXd HeatEq::solve() {
   std::cout << "nodes   = " << mesh.nodes.size() << '\n';
 
   //   Find Dirichlet nodes
-  const auto is_dirichlet = get_dirichlet_dofs(mesh, dofh);
+  const std::vector<bool> is_dirichlet =
+      get_physical_group_dofs(mesh, dofh, {"Dirichlet"});
 
   // Build matrix for implicit Euler (once before loop)
   SparseMatrix A = M + K * dt;
@@ -106,15 +104,15 @@ VectorXd HeatEq::solve() {
   //   Initialize Eigen's CG solver
   Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper> cg;
 
-  //   Time stepping
+  //   Time stepping (Implicit Euler)
   for (int i = 0; i < n_steps; i++) {
-    const double t = i * dt;
+    const double t_next = (i + 1) * dt;
 
     // Compute Dirichlet values
     const auto dirichlet_values =
-        get_dirichlet_values(mesh, fe, dofh, is_dirichlet, h_dir_func, t);
+        get_dirichlet_values(mesh, fe, dofh, is_dirichlet, h_dir_func, t_next);
 
-    update_rhs(t);
+    update_rhs(t_next);
 
     // Compute rhs
     VectorXd rhs = M * u + dt * rhs_vec;
@@ -140,3 +138,32 @@ VectorXd HeatEq::solve() {
 
   return u;
 }
+
+void solve_heat_eq(const double dt, const double T) {
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+
+  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+  build_unique_edges_list(mesh);
+
+  const nsfem::fem::P2_FE fe;
+
+  const DOFHandler dofh(mesh, fe);
+
+  std::cout << "\n========================================\n";
+  std::cout << "Heat equation\n";
+  std::cout << "========================================\n";
+
+  nsfem::solvers::HeatEq heat_eq(mesh, fe, dofh, dt, T,
+                                 nsfem::convergence::h_func,
+                                 nsfem::convergence::h_dir_func);
+
+  const VectorXd heat_sol = heat_eq.solve();
+
+  std::cout << "----------\n";
+  std::cout << "L2 error = "
+            << nsfem::convergence::global_l2_err(
+                   mesh, fe, dofh, heat_sol, nsfem::convergence::h_sol_func, T)
+            << '\n';
+}
+
+}  // namespace nsfem::solvers

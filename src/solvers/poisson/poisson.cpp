@@ -1,14 +1,15 @@
 #include "poisson.h"
 
+namespace nsfem::solvers {
+using nsfem::assembly::asm_stiffness_matrix, nsfem::assembly::asm_global_vec;
+using nsfem::fem::FE, nsfem::fem::DOFHandler;
+
 Poisson::Poisson(const Mesh& mesh_,
                  const FE& fe_,
                  const DOFHandler& dofh_,
                  STFunction f_func_,
                  STFunction dir_func_)
-    : mesh(mesh_), fe(fe_), dofh(dofh_) {
-  f_func = std::move(f_func_);
-  dir_func = std::move(dir_func_);
-
+    : mesh(mesh_), fe(fe_), dofh(dofh_), f_func(f_func_), dir_func(dir_func_) {
   rhs_vec.resize(dofh.get_global_ndofs());
 }
 
@@ -16,10 +17,11 @@ VectorXd Poisson::solve() {
   const int global_ndofs = dofh.get_global_ndofs();
 
   // Assemble stiffness matrix
-  SparseMatrix K = asm_global_stiffness_matr(mesh, fe, dofh);
+  SparseMatrix K = asm_stiffness_matrix(mesh, fe, dofh);
 
   // Find Dirichlet DOFs
-  const auto is_dirichlet = get_dirichlet_dofs(mesh, dofh);
+  const std::vector<bool> is_dirichlet =
+      get_physical_group_dofs(mesh, dofh, {"Dirichlet"});
 
   // Assemble RHS
   rhs_vec = asm_global_vec(mesh, fe, dofh, f_func, 0.0);
@@ -47,3 +49,54 @@ VectorXd Poisson::solve() {
 
   return solution;
 }
+
+void solve_poisson() {
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+
+  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+  build_unique_edges_list(mesh);
+
+  const nsfem::fem::P2_FE fe;
+
+  const DOFHandler dofh(mesh, fe);
+
+  std::cout << "========================================\n";
+  std::cout << "Poisson equation\n";
+  std::cout << "========================================\n";
+
+  nsfem::solvers::Poisson poisson(mesh, fe, dofh, nsfem::convergence::func,
+                                  nsfem::convergence::dir_func);
+
+  const VectorXd poisson_sol = poisson.solve();
+
+  const VectorXd poisson_exact = nsfem::convergence::analytical_sol(
+      mesh, fe, dofh, nsfem::convergence::sol_func, 0.0);
+
+  std::cout << "----------\n";
+  std::cout << "L2 error = "
+            << nsfem::convergence::global_l2_err(mesh, fe, dofh, poisson_sol,
+                                                 nsfem::convergence::sol_func,
+                                                 0.0)
+            << '\n';
+
+  double poisson_max_error = 0.0;
+
+  std::cout << "poisson_sol.size() = " << poisson_sol.size() << '\n';
+  std::cout << "mesh.nodes.size() = " << mesh.nodes.size() << '\n';
+  std::cout << "global ndofs = " << dofh.get_global_ndofs() << '\n';
+
+  for (Eigen::Index i = 0; i < poisson_sol.size(); ++i) {
+    poisson_max_error = std::max(poisson_max_error,
+                                 std::abs(poisson_sol(i) - poisson_exact(i)));
+  }
+
+  std::cout << "Max nodal error = " << poisson_max_error << '\n';
+
+  auto [poisson_min_it, poisson_max_it] =
+      std::minmax_element(poisson_sol.begin(), poisson_sol.end());
+
+  std::cout << "FEM min = " << *poisson_min_it << '\n';
+  std::cout << "FEM max = " << *poisson_max_it << '\n';
+}
+
+}  // namespace nsfem::solvers

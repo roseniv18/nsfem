@@ -1,12 +1,23 @@
 #include "fe_mapping.h"
 
-FEMap2D::FEMap2D(const Element& element_,
+namespace nsfem::mapping {
+
+FEMap2D::FEMap2D(const Element& mesh_element,
                  const std::vector<Node>& nodes_,
-                 const FE& geometry_fe_)
-    : element(element_), nodes(nodes_), geometry_fe(geometry_fe_) {}
+                 const FE& element_)
+    : nodes(nodes_), element(element_) {
+  if (!is_triangle(mesh_element))
+    throw std::invalid_argument(
+        "Attempted to pass non-triangular element to mapping constructor!");
+
+  if (nodes_.size() != static_cast<std::size_t>(element_.get_ndofs())) {
+    throw std::invalid_argument(
+        "Geometry element DOF count does not match geometry node count!");
+  }
+}
 
 PhysNode FEMap2D::physical_point(const RefNode& ref_pt) const {
-  const auto N = geometry_fe.evaluate_bfs(ref_pt);
+  const auto N = element.evaluate_bfs(ref_pt);
   PhysNode phys_pt{};
 
   for (std::size_t a = 0; a < N.size(); a++) {
@@ -20,7 +31,7 @@ PhysNode FEMap2D::physical_point(const RefNode& ref_pt) const {
 }
 
 Matrix2d FEMap2D::jacobian(const RefNode& pt) const {
-  const auto gradN = geometry_fe.evaluate_grad_bfs(pt);
+  const auto gradN = element.evaluate_grad_bfs(pt);
   Matrix2d J = Matrix2d::Zero();
 
   for (std::size_t i = 0; i < gradN.size(); i++) {
@@ -55,3 +66,23 @@ Matrix2d FEMap2D::jacobianInvT(const RefNode& pt) const {
 
   return J.inverse().transpose();
 }
+
+std::vector<Vector2d> FEMap2D::gen_local_phys_grads(const FE& element,
+                                                    const RefNode& pt) const {
+  const int ndofs = element.get_ndofs();
+
+  const auto ref_grads = element.evaluate_grad_bfs(pt);
+  const MatrixXd JinvT = this->jacobianInvT(pt);
+
+  std::vector<Vector2d> phys_grads(ndofs);
+
+  for (int i = 0; i < ndofs; i++) {
+    const Vector2d grad_ref(ref_grads.at(i).at(0), ref_grads.at(i).at(1));
+
+    phys_grads.at(i) = JinvT * grad_ref;
+  }
+
+  return phys_grads;
+}
+
+}  // namespace nsfem::mapping
