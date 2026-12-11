@@ -144,6 +144,7 @@ void Convergence::temporal_convergence() {
   temporal_convergences.clear();
 
   Mesh mesh = nsfem::parser::read_mesh(mesh_filenames.at(3));
+  std::cout << "--- MESH STEP SIZE:  " << mesh_sizes.at(3) << " ---" << '\n';
 
   nsfem::mesh::build_unique_edges_list(mesh);
 

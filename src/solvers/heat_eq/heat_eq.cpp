@@ -139,4 +139,31 @@ VectorXd HeatEq::solve() {
   return u;
 }
 
+void solve_heat_eq(const double dt, const double T) {
+  nsfem::mesh::create_unit_square_mesh(0.1, 1, "square.msh");
+
+  Mesh mesh = nsfem::parser::read_mesh("square.msh");
+  build_unique_edges_list(mesh);
+
+  const nsfem::fem::P2_FE fe;
+
+  const DOFHandler dofh(mesh, fe);
+
+  std::cout << "\n========================================\n";
+  std::cout << "Heat equation\n";
+  std::cout << "========================================\n";
+
+  nsfem::solvers::HeatEq heat_eq(mesh, fe, dofh, dt, T,
+                                 nsfem::convergence::h_func,
+                                 nsfem::convergence::h_dir_func);
+
+  const VectorXd heat_sol = heat_eq.solve();
+
+  std::cout << "----------\n";
+  std::cout << "L2 error = "
+            << nsfem::convergence::global_l2_err(
+                   mesh, fe, dofh, heat_sol, nsfem::convergence::h_sol_func, T)
+            << '\n';
+}
+
 }  // namespace nsfem::solvers

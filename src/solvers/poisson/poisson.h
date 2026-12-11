@@ -5,6 +5,8 @@
 #include <Eigen/Sparse>
 #include <vector>
 #include "FEM/assemble/assemble.h"
+#include "FEM/convergence/convergence.h"
+#include "FEM/finite_element/P2_element.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "linalg/conjugate_gradient.h"
@@ -37,6 +39,9 @@ class Poisson {
 
   VectorXd rhs_vec;
 };
+
+void solve_poisson();
+
 }  // namespace nsfem::solvers
 
 #endif

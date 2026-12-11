@@ -5,12 +5,14 @@
 #include <Eigen/Sparse>
 #include <vector>
 #include "FEM/assemble/assemble.h"
+#include "FEM/convergence/convergence.h"
 #include "FEM/finite_element/P1_element.h"
 #include "FEM/finite_element/P2_element.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "math/function.h"
 #include "mesh/mesh.h"
+#include "mesh/parser.h"
 
 namespace nsfem::solvers {
 using nsfem::assembly::asm_stokes_matrix, nsfem::assembly::asm_stokes_rhs,
@@ -45,6 +47,9 @@ class Stokes {
 
   Eigen::VectorXd rhs_vec;
 };
+
+void solve_stokes(const double viscosity);
+
 }  // namespace nsfem::solvers
 
 #endif

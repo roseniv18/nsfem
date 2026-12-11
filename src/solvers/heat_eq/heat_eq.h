@@ -52,6 +52,9 @@ class HeatEq {
   double T{};
   int n_steps{};
 };
+
+void solve_heat_eq(const double dt, const double T);
+
 }  // namespace nsfem::solvers
 
 #endif
