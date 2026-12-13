@@ -17,7 +17,7 @@ MatrixXd gen_local_mass_matr(const FEMap2D& mapping, const FE& element) {
 
     for (int i = 0; i < ndofs; i++) {
       for (int j = 0; j < ndofs; j++) {
-        lm_matrix(i, j) += detJ * quad_weights.at(q) * bfs.at(i) * bfs.at(j);
+        lm_matrix(i, j) += detJ * quad_weights.at(q) * bfs[i] * bfs[j];
       }
     }
   }
@@ -72,8 +72,8 @@ SparseMatrix asm_mass_matrix(const Mesh& mesh,
 
     for (std::size_t i = 0; i < el_dofs.size(); i++) {
       for (std::size_t j = 0; j < el_dofs.size(); j++) {
-        const std::size_t I = el_dofs.at(i);
-        const std::size_t J = el_dofs.at(j);
+        const std::size_t I = el_dofs[i];
+        const std::size_t J = el_dofs[j];
 
         triplets.emplace_back(static_cast<Eigen::Index>(I),
                               static_cast<Eigen::Index>(J),

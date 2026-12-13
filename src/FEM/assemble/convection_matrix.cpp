@@ -35,13 +35,12 @@ MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
       u_h_y += uy_local(a) * bfs.at(a);
     }
 
-    for (int i = 0; i < ndofs; i++) {
-      for (int j = 0; j < ndofs; j++) {
-        const double adv =
-            u_h_x * phys_grads.at(j).x() + u_h_y * phys_grads.at(j).y();
+    for (int j = 0; j < ndofs; j++) {
+      const double adv = u_h_x * phys_grads[j].x() + u_h_y * phys_grads[j].y();
 
-        C(i, j) += weight * adv * bfs.at(i);
-        C(i + ndofs, j + ndofs) += weight * adv * bfs.at(i);
+      for (int i = 0; i < ndofs; i++) {
+        C(i, j) += weight * adv * bfs[i];
+        C(i + ndofs, j + ndofs) += weight * adv * bfs[i];
       }
     }
   }
@@ -106,7 +105,7 @@ SparseMatrix asm_convection_matrix(const Mesh& mesh,
     uy_local.resize(el_vel_dofs.size());
 
     for (Eigen::Index i = 0; i < ux_local.size(); i++) {
-      const Eigen::Index I = static_cast<Eigen::Index>(el_vel_dofs.at(i));
+      const Eigen::Index I = static_cast<Eigen::Index>(el_vel_dofs[i]);
       ux_local(i) = ux(I);
       uy_local(i) = uy(I);
     }
@@ -126,7 +125,7 @@ SparseMatrix asm_convection_matrix(const Mesh& mesh,
         gen_local_convection_matr(mapping, fe, ux_local, uy_local);
 
     for (std::size_t i = 0; i < local_NV; i++) {
-      const Eigen::Index I = global_dofs.at(i);
+      const Eigen::Index I = global_dofs[i];
 
       for (std::size_t j = 0; j < local_NV; j++) {
         const double value = C(i, j);
@@ -134,7 +133,7 @@ SparseMatrix asm_convection_matrix(const Mesh& mesh,
         if (value == 0.0)
           continue;
 
-        const Eigen::Index J = global_dofs.at(j);
+        const Eigen::Index J = global_dofs[j];
 
         triplets.emplace_back(I, J, value);
       }

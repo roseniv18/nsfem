@@ -23,10 +23,10 @@ MatrixXd gen_local_velocity_pressure_matr(const FEMap2D& mapping,
 
     for (int i = 0; i < velocity_ndofs; i++) {
       for (int a = 0; a < pressure_ndofs; a++) {
-        B(i, a) += std::abs(detJ) * weight * p_bfs.at(a) * phys_grads.at(i).x();
+        B(i, a) += std::abs(detJ) * weight * p_bfs.at(a) * phys_grads[i].x();
 
         B(i + velocity_ndofs, a) +=
-            std::abs(detJ) * weight * p_bfs.at(a) * phys_grads.at(i).y();
+            std::abs(detJ) * weight * p_bfs.at(a) * phys_grads[i].y();
       }
     }
   }

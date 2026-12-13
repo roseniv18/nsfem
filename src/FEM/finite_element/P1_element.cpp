@@ -80,4 +80,13 @@ bool P1_FE::has_edge_dofs() const {
 std::size_t P1_FE::n_edge_dofs() const {
   return 0;
 }
+
+bool P1_FE::has_interior_dofs() const {
+  return false;
+}
+
+std::size_t P1_FE::n_interior_dofs() const {
+  return 0;
+}
+
 }  // namespace nsfem::fem

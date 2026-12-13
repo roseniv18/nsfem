@@ -116,8 +116,13 @@ struct PerformanceStats {
   CGIterationStats pressure_iterations;
   CGIterationStats corrector_iterations;
 
-  // Overall execution per time step
-  TimingStats timestep;
+  // Overall computational time
+  TimingStats time_per_timestep;
+  TimingStats total_computational_time;
+
+  // Simulation parameters
+  double dt = 0.0;
+  std::size_t steps = 0;
 };
 
 class RAIITimer {
@@ -176,8 +181,11 @@ SpMatrixStats inspect_spmatrix(const std::string& name, const SpMatrix& matrix);
 
 std::size_t estimate_spmatrix_memory_bytes(const SpMatrix& matrix);
 
-void write_timing_stats_to_csv(const std::string& filename,
-                               const PerformanceStats& perf_stats);
+void write_perf_stats_to_csv(const std::string& filename,
+                             const PerformanceStats& perf_stats);
+
+void write_simulation_stats_to_csv(const std::string& filename,
+                                   const PerformanceStats& time_stats);
 
 void write_cg_iteration_stats_to_csv(const std::string& filename,
                                      const PerformanceStats& perf_stats);

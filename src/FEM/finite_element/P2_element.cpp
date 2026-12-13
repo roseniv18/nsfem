@@ -97,4 +97,12 @@ std::size_t P2_FE::n_edge_dofs() const {
   return 1;
 }
 
+bool P2_FE::has_interior_dofs() const {
+  return false;
+}
+
+std::size_t P2_FE::n_interior_dofs() const {
+  return 0;
+}
+
 }  // namespace nsfem::fem

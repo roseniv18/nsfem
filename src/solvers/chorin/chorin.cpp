@@ -59,6 +59,8 @@ void Chorin::solve() {
   nsfem::performance::Performance perf;
   nsfem::performance::PerformanceStats perf_stats;
 
+  perf_stats.dt = dt;
+
   // Assemble matrices
   // Velocity mass matrix
   SparseMatrix M;
@@ -76,22 +78,22 @@ void Chorin::solve() {
   perf.print_sp_matrix_info(MM_stats);
 
   //   Boundary conditions
-  const auto u_dirichlet_mask_v = get_physical_group_dofs_v(
+  const auto& u_dirichlet_mask_v = get_physical_group_dofs_v(
       mesh, velocity_dofh, {"Inlet", "Walls", "Cylinder"});
 
   // scalar mask for get_dirichlet_values
-  const auto u_dirichlet_mask = get_physical_group_dofs(
+  const auto& u_dirichlet_mask = get_physical_group_dofs(
       mesh, velocity_dofh, {"Inlet", "Walls", "Cylinder"});
 
-  const auto u_dirichlet_vals = get_dirichlet_values(
+  const auto& u_dirichlet_vals = get_dirichlet_values(
       mesh, velocity_fe, velocity_dofh, u_dirichlet_mask, ns_u_dir_func, 0.0);
 
   apply_dirichlet_bc_matr(MM_bc, u_dirichlet_mask_v);
 
-  const auto p_dirichlet_mask =
+  const auto& p_dirichlet_mask =
       get_physical_group_dofs(mesh, pressure_dofh, {"Outlet"});
 
-  const auto p_dirichlet_vals = get_dirichlet_values(
+  const auto& p_dirichlet_vals = get_dirichlet_values(
       mesh, pressure_fe, pressure_dofh, p_dirichlet_mask, ns_p_dir_func, 0.0);
 
   //   Pressure stiffness matrix
@@ -158,7 +160,7 @@ void Chorin::solve() {
       predictor_cg_solver;
 
   Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
-                           Eigen::DiagonalPreconditioner<double>>
+                           Eigen::IncompleteCholesky<double>>
       pressure_cg_solver;
 
   {
@@ -179,16 +181,8 @@ void Chorin::solve() {
     throw std::runtime_error("Pressure matrix solver initialization failed!");
   }
 
-  predictor_cg_solver.setTolerance(1e-9);
-  pressure_cg_solver.setTolerance(1e-9);
-
-  constexpr double tol_drag = 1e-3;
-  constexpr double tol_lift = 1e-2;
-  constexpr double tol_pressure = 1e-3;
-
-  constexpr double factor =
-      2.0 / (nsfem::postprocessing::U_mean * nsfem::postprocessing::U_mean *
-             nsfem::postprocessing::cylinder_diameter);
+  predictor_cg_solver.setTolerance(1e-8);
+  pressure_cg_solver.setTolerance(1e-8);
 
   //   baseline profiling results
   bool is_first_profile = true;
@@ -208,176 +202,205 @@ void Chorin::solve() {
 
   nsfem::performance::SpMatrixStats CC_stats;
 
-  for (int i = 0; i < n_steps; i++) {
-    {
-      nsfem::performance::RAIITimer timer(perf_stats.timestep);
-      /* 1. Solve predictor equation and obtain tentative velocity */
-      // Convection matrix
-      SparseMatrix CC;
+  {
+    nsfem::performance::RAIITimer timer(perf_stats.total_computational_time);
+
+    for (int i = 0; i < n_steps; i++) {
       {
-        nsfem::performance::RAIITimer timer(perf_stats.convection_assembly);
-        CC = asm_convection_matrix(mesh, velocity_fe, velocity_dofh, u.head(nv),
-                                   u.tail(nv));
-      }
-
-      if (i == 1) {
-        CC_stats = nsfem::performance::inspect_spmatrix("CC", CC);
-      }
-
-      VectorXd predictor_rhs;
-      {
-        nsfem::performance::RAIITimer timer(perf_stats.predictor_rhs_assembly);
-        predictor_rhs = MM * u - dt * (KK * u + CC * u);
-
-        apply_dirichlet_bc_vec(MM, predictor_rhs, u_dirichlet_mask_v,
-                               u_dirichlet_vals);
-      }
-
-      {
-        nsfem::performance::RAIITimer timer(perf_stats.predictor_solve);
-
-        u_tentative =
-            predictor_cg_solver.solveWithGuess(predictor_rhs, u_tentative);
-
-        nsfem::performance::Counter counter(
-            perf_stats.predictor_iterations, predictor_cg_solver.iterations(),
-            predictor_cg_solver.info() != Eigen::Success);
-      }
-
-      if (predictor_cg_solver.info() != Eigen::Success) {
-        throw std::runtime_error("Predictor CG solve failed!");
-      }
-
-      /* 2. Solve the Poisson pressure equation and obtain pressure */
-      VectorXd pressure_rhs;
-      {
-        nsfem::performance::RAIITimer timer(perf_stats.pressure_rhs_assembly);
-        pressure_rhs = (-1.0 / dt) * BB * u_tentative;
-
-        apply_dirichlet_bc_vec(A, pressure_rhs, p_dirichlet_mask,
-                               p_dirichlet_vals);
-      }
-
-      {
-        nsfem::performance::RAIITimer timer(perf_stats.pressure_solve);
-        p = pressure_cg_solver.solveWithGuess(pressure_rhs, p);
-
-        nsfem::performance::Counter counter(
-            perf_stats.pressure_iterations, pressure_cg_solver.iterations(),
-            pressure_cg_solver.info() != Eigen::Success);
-      }
-
-      if (pressure_cg_solver.info() != Eigen::Success) {
-        throw std::runtime_error("Pressure CG solve failed!");
-      }
-
-      /* 3. Solve corrector equation and obtain velocity at next timestep */
-      VectorXd corrector_rhs;
-      {
-        nsfem::performance::RAIITimer timer(perf_stats.corrector_rhs_assembly);
-        corrector_rhs = MM * u_tentative - dt * GG * p;
-
-        apply_dirichlet_bc_vec(MM, corrector_rhs, u_dirichlet_mask_v,
-                               u_dirichlet_vals);
-      }
-
-      {
-        nsfem::performance::RAIITimer timer(perf_stats.corrector_solve);
-
-        u = predictor_cg_solver.solveWithGuess(corrector_rhs, u);
-
-        nsfem::performance::Counter counter(
-            perf_stats.corrector_iterations, predictor_cg_solver.iterations(),
-            predictor_cg_solver.info() != Eigen::Success);
-      }
-
-      if (predictor_cg_solver.info() != Eigen::Success) {
-        throw std::runtime_error("Corrector CG solve failed!");
-      }
-    }
-    /* Check against reference results */
-
-    const int curr_step = i + 1;
-    const double curr_time = curr_step * dt;
-
-    const int monitoring_steps =
-        static_cast<int>(std::round(monitoring_interval / dt));
-
-    if (stop_when_stationary && (curr_step % monitoring_steps == 0)) {
-      const Eigen::Vector2d cylinder_force =
-          compute_cylinder_forces(mesh, velocity_fe, pressure_fe, velocity_dofh,
-                                  pressure_dofh, u, p, viscosity);
-
-      const double cd = factor * cylinder_force.x();
-      const double cl = factor * cylinder_force.y();
-
-      const double pressure_difference =
-          compute_pressure_difference(mesh, pressure_dofh, p);
-
-      std::cout << "--- Stationarity diagnostics ---'\n";
-      std::cout << "Simulation current time: " << curr_time << "s" << '\n';
-      std::cout << "Step: " << curr_step << " / " << n_steps << '\n';
-      std::cout << "Drag coefficient: " << cd << '\n';
-      std::cout << "Lift coefficient: " << cl << '\n';
-      std::cout << "Pressure difference: " << pressure_difference << '\n';
-
-      if (is_first_profile) {
-        prev_cd = cd;
-        prev_cl = cl;
-        prev_pressure_difference = pressure_difference;
-        is_first_profile = false;
-
-      } else {
-        const double cd_change = relative_difference(prev_cd, cd, 1.0);
-        const double cl_change = relative_difference(prev_cl, cl, 0.01);
-        const double pressure_change = relative_difference(
-            prev_pressure_difference, pressure_difference, 0.1);
-
-        std::cout << "\nChanges since previous profiling point" << '\n';
-        std::cout << "Drag relative change: " << cd_change << '\n';
-        std::cout << "Lift relative change: " << cl_change << '\n';
-        std::cout << "Pressure difference relative change: " << pressure_change
-                  << '\n';
-
-        const bool is_stationary = cd_change < tol_drag &&
-                                   cl_change < tol_lift &&
-                                   pressure_change < tol_pressure;
-
-        if (is_stationary) {
-          stationary_hits++;
-        } else {
-          stationary_hits = 0;
+        nsfem::performance::RAIITimer timer(perf_stats.time_per_timestep);
+        /* 1. Solve predictor equation and obtain tentative velocity */
+        // Convection matrix
+        SparseMatrix CC;
+        {
+          nsfem::performance::RAIITimer timer(perf_stats.convection_assembly);
+          CC = asm_convection_matrix(mesh, velocity_fe, velocity_dofh,
+                                     u.head(nv), u.tail(nv));
         }
 
-        prev_cd = cd;
-        prev_cl = cl;
-        prev_pressure_difference = pressure_difference;
+        if (i == 1) {
+          CC_stats = nsfem::performance::inspect_spmatrix("CC", CC);
+        }
 
-        if (stationary_hits >= 5) {
-          std::cout << "========================================\n";
-          std::cout << "STATIONARY SOLUTION DETECTED\n";
-          std::cout << "========================================\n";
+        VectorXd predictor_rhs;
+        {
+          nsfem::performance::RAIITimer timer(
+              perf_stats.predictor_rhs_assembly);
+          predictor_rhs = MM * u - dt * (KK * u + CC * u);
 
-          std::cout << "Stopping at step: " << curr_step << '\n';
+          apply_dirichlet_bc_vec(MM, predictor_rhs, u_dirichlet_mask_v,
+                                 u_dirichlet_vals);
+        }
 
-          std::cout << "Simulation time: " << curr_time << '\n';
+        {
+          nsfem::performance::RAIITimer timer(perf_stats.predictor_solve);
 
-          std::cout << "Final drag coefficient: " << cd << '\n';
+          u_tentative =
+              predictor_cg_solver.solveWithGuess(predictor_rhs, u_tentative);
 
-          std::cout << "Final lift coefficient: " << cl << '\n';
+          nsfem::performance::Counter counter(
+              perf_stats.predictor_iterations, predictor_cg_solver.iterations(),
+              predictor_cg_solver.info() != Eigen::Success);
+        }
 
-          std::cout << "Final pressure difference: " << pressure_difference
+        if (predictor_cg_solver.info() != Eigen::Success) {
+          std::cerr << "\nPredictor CG solver failed!\n";
+
+          std::cerr << "Iterations: " << predictor_cg_solver.iterations()
                     << '\n';
 
-          break;
+          std::cerr << "Estimated error: " << predictor_cg_solver.error()
+                    << '\n';
+
+          std::cerr << "Solver info: " << predictor_cg_solver.info() << '\n';
+
+          const VectorXd residual = MM_bc * u_tentative - predictor_rhs;
+
+          const double relative_residual =
+              residual.norm() / std::max(predictor_rhs.norm(), 1e-30);
+
+          std::cout << "Predictor relative residual: " << relative_residual
+                    << '\n';
+
+          throw std::runtime_error("Predictor CG solve failed!");
+        }
+
+        /* 2. Solve the Poisson pressure equation and obtain pressure */
+        VectorXd pressure_rhs;
+        {
+          nsfem::performance::RAIITimer timer(perf_stats.pressure_rhs_assembly);
+          pressure_rhs = (-1.0 / dt) * BB * u_tentative;
+
+          apply_dirichlet_bc_vec(A, pressure_rhs, p_dirichlet_mask,
+                                 p_dirichlet_vals);
+        }
+
+        {
+          nsfem::performance::RAIITimer timer(perf_stats.pressure_solve);
+          p = pressure_cg_solver.solveWithGuess(pressure_rhs, p);
+
+          nsfem::performance::Counter counter(
+              perf_stats.pressure_iterations, pressure_cg_solver.iterations(),
+              pressure_cg_solver.info() != Eigen::Success);
+        }
+
+        if (pressure_cg_solver.info() != Eigen::Success) {
+          throw std::runtime_error("Pressure CG solve failed!");
+        }
+
+        /* 3. Solve corrector equation and obtain velocity at next timestep */
+        VectorXd corrector_rhs;
+        {
+          nsfem::performance::RAIITimer timer(
+              perf_stats.corrector_rhs_assembly);
+          corrector_rhs = MM * u_tentative - dt * GG * p;
+
+          apply_dirichlet_bc_vec(MM, corrector_rhs, u_dirichlet_mask_v,
+                                 u_dirichlet_vals);
+        }
+
+        {
+          nsfem::performance::RAIITimer timer(perf_stats.corrector_solve);
+
+          u = predictor_cg_solver.solveWithGuess(corrector_rhs, u);
+
+          nsfem::performance::Counter counter(
+              perf_stats.corrector_iterations, predictor_cg_solver.iterations(),
+              predictor_cg_solver.info() != Eigen::Success);
+        }
+
+        if (predictor_cg_solver.info() != Eigen::Success) {
+          throw std::runtime_error("Corrector CG solve failed!");
+        }
+      }
+      /* Check against reference results */
+
+      const int curr_step = i + 1;
+      const double curr_time = curr_step * dt;
+
+      const int monitoring_steps =
+          static_cast<int>(std::round(monitoring_interval / dt));
+
+      if (stop_when_stationary && (curr_step % monitoring_steps == 0)) {
+        const Eigen::Vector2d cylinder_force = compute_cylinder_forces(
+            mesh, velocity_fe, pressure_fe, velocity_dofh, pressure_dofh, u, p,
+            viscosity);
+
+        const double cd = nsfem::postprocessing::factor * cylinder_force.x();
+        const double cl = nsfem::postprocessing::factor * cylinder_force.y();
+
+        const double pressure_difference =
+            compute_pressure_difference(mesh, pressure_dofh, p);
+
+        std::cout << "--- Stationarity diagnostics ---'\n";
+        std::cout << "Simulation current time: " << curr_time << "s" << '\n';
+        std::cout << "Step: " << curr_step << " / " << n_steps << '\n';
+        std::cout << "Drag coefficient: " << cd << '\n';
+        std::cout << "Lift coefficient: " << cl << '\n';
+        std::cout << "Pressure difference: " << pressure_difference << '\n';
+
+        if (is_first_profile) {
+          prev_cd = cd;
+          prev_cl = cl;
+          prev_pressure_difference = pressure_difference;
+          is_first_profile = false;
+
+        } else {
+          const double cd_change = relative_difference(prev_cd, cd, 1.0);
+          const double cl_change = relative_difference(prev_cl, cl, 0.01);
+          const double pressure_change = relative_difference(
+              prev_pressure_difference, pressure_difference, 0.1);
+
+          std::cout << "\nChanges since previous profiling point" << '\n';
+          std::cout << "Drag relative change: " << cd_change << '\n';
+          std::cout << "Lift relative change: " << cl_change << '\n';
+          std::cout << "Pressure difference relative change: "
+                    << pressure_change << '\n';
+
+          const bool is_stationary =
+              cd_change < nsfem::postprocessing::tol_drag &&
+              cl_change < nsfem::postprocessing::tol_lift &&
+              pressure_change < nsfem::postprocessing::tol_pressure;
+
+          if (is_stationary) {
+            stationary_hits++;
+          } else {
+            stationary_hits = 0;
+          }
+
+          prev_cd = cd;
+          prev_cl = cl;
+          prev_pressure_difference = pressure_difference;
+
+          if (stationary_hits >= 5) {
+            std::cout << "========================================\n";
+            std::cout << "STATIONARY SOLUTION DETECTED\n";
+            std::cout << "========================================\n";
+
+            std::cout << "Stopping at step: " << curr_step << '\n';
+
+            std::cout << "Simulation time: " << curr_time << '\n';
+
+            std::cout << "Final drag coefficient: " << cd << '\n';
+
+            std::cout << "Final lift coefficient: " << cl << '\n';
+
+            std::cout << "Final pressure difference: " << pressure_difference
+                      << '\n';
+
+            perf_stats.steps = static_cast<std::size_t>(curr_step);
+            break;
+          }
         }
       }
     }
   }
-
   // Simulation finished, write performance stats to CSV
-  nsfem::performance::write_timing_stats_to_csv(
+  nsfem::performance::write_perf_stats_to_csv(
       "results_" + std::to_string(mesh_id) + "/performance_stats.csv",
+      perf_stats);
+
+  nsfem::performance::write_simulation_stats_to_csv(
+      "results_" + std::to_string(mesh_id) + "/simulation_stats.csv",
       perf_stats);
 
   nsfem::performance::write_cg_iteration_stats_to_csv(

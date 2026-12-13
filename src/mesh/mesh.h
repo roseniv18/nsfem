@@ -87,6 +87,7 @@ struct Mesh {
   std::vector<Node> nodes;
   std::vector<Edge> unique_edges;
   std::vector<Element> elements;
+  std::vector<Element> triangle_elements;
   //   key->name map
   std::map<PhysicalGroupKey, std::string> physical_groups;
 };

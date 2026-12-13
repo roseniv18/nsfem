@@ -98,8 +98,8 @@ std::size_t estimate_spmatrix_memory_bytes(const SpMatrix& matrix) {
   return memory_bytes;
 }
 
-void write_timing_stats_to_csv(const std::string& filename,
-                               const PerformanceStats& perf_stats) {
+void write_perf_stats_to_csv(const std::string& filename,
+                             const PerformanceStats& perf_stats) {
   std::ofstream file(filename);
 
   if (!file.is_open()) {
@@ -108,32 +108,60 @@ void write_timing_stats_to_csv(const std::string& filename,
 
   file << "metric,total_ms,average_ms,min_ms,max_ms,calls\n";
 
-  auto write_timing = [&file](const std::string& name,
-                              const TimingStats& stats) {
+  auto write_perf = [&file](const std::string& name, const TimingStats& stats) {
     file << name << ',' << stats.total_ms << ',' << stats.average_ms() << ','
          << stats.min_ms << ',' << stats.max_ms << ',' << stats.calls << '\n';
   };
 
   file << std::setprecision(12);
 
-  write_timing("mass_matrix_assembly", perf_stats.mass_matrix_assembly);
-  write_timing("pressure_stiffness_assembly",
-               perf_stats.pressure_stiffness_assembly);
-  write_timing("velocity_stiffness_assembly",
-               perf_stats.velocity_stiffness_assembly);
-  write_timing("divergence_assembly", perf_stats.divergence_assembly);
-  write_timing("gradient_assembly", perf_stats.gradient_assembly);
-  write_timing("convection_assembly", perf_stats.convection_assembly);
-  write_timing("predictor_rhs_assembly", perf_stats.predictor_rhs_assembly);
-  write_timing("pressure_rhs_assembly", perf_stats.pressure_rhs_assembly);
-  write_timing("corrector_rhs_assembly", perf_stats.corrector_rhs_assembly);
+  write_perf("mass_matrix_assembly", perf_stats.mass_matrix_assembly);
+  write_perf("pressure_stiffness_assembly",
+             perf_stats.pressure_stiffness_assembly);
+  write_perf("velocity_stiffness_assembly",
+             perf_stats.velocity_stiffness_assembly);
+  write_perf("divergence_assembly", perf_stats.divergence_assembly);
+  write_perf("gradient_assembly", perf_stats.gradient_assembly);
+  write_perf("convection_assembly", perf_stats.convection_assembly);
+  write_perf("predictor_rhs_assembly", perf_stats.predictor_rhs_assembly);
+  write_perf("pressure_rhs_assembly", perf_stats.pressure_rhs_assembly);
+  write_perf("corrector_rhs_assembly", perf_stats.corrector_rhs_assembly);
 
-  write_timing("predictor_setup", perf_stats.predictor_setup);
-  write_timing("pressure_setup", perf_stats.pressure_setup);
+  write_perf("predictor_setup", perf_stats.predictor_setup);
+  write_perf("pressure_setup", perf_stats.pressure_setup);
 
-  write_timing("predictor_solve", perf_stats.predictor_solve);
-  write_timing("pressure_solve", perf_stats.pressure_solve);
-  write_timing("corrector_solve", perf_stats.corrector_solve);
+  write_perf("predictor_solve", perf_stats.predictor_solve);
+  write_perf("pressure_solve", perf_stats.pressure_solve);
+  write_perf("corrector_solve", perf_stats.corrector_solve);
+
+  file.close();
+}
+
+void write_simulation_stats_to_csv(const std::string& filename,
+                                   const PerformanceStats& perf_stats) {
+  std::ofstream file(filename);
+
+  if (!file.is_open()) {
+    throw std::runtime_error("Failed to open file for writing: " + filename);
+  }
+
+  file << std::setprecision(12);
+
+  file << "metric,total_ms,average_ms,min_ms,max_ms,calls\n";
+
+  auto write_timing = [&file](const std::string& name,
+                              const TimingStats& stats) {
+    file << name << ',' << stats.total_ms << ',' << stats.average_ms() << ','
+         << (stats.calls > 0 ? stats.min_ms : 0.0) << ',' << stats.max_ms << ','
+         << stats.calls << '\n';
+  };
+
+  write_timing("time_per_timestep", perf_stats.time_per_timestep);
+  write_timing("total_computational_time", perf_stats.total_computational_time);
+
+  file << "\nparameter,value\n";
+  file << "dt," << perf_stats.dt << '\n';
+  file << "steps," << perf_stats.steps << '\n';
 
   file.close();
 }

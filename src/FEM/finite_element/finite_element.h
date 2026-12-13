@@ -3,7 +3,7 @@
 
 #include <memory>
 #include <vector>
-#include "FEM/dof_handler/dof.h"
+#include "FEM/finite_element/dof.h"
 #include "FEM/mapping/ref_node.h"
 
 // forward declaration
@@ -15,7 +15,7 @@ enum class ElementType;
 namespace nsfem::fem {
 using nsfem::fem::DOFLoc;
 
-enum class FEType { P1, P2 };
+enum class FEType { P1, P1b, P2 };
 
 /**
  * An abstraction class (interface) for a finite element object
@@ -59,6 +59,11 @@ class FE {
   virtual bool has_edge_dofs() const = 0;
   //   Number of DOFs per edge
   virtual std::size_t n_edge_dofs() const = 0;
+
+  // Check if element has interior DOFs
+  virtual bool has_interior_dofs() const = 0;
+  //   Number of DOFs in interior
+  virtual std::size_t n_interior_dofs() const = 0;
 };
 }  // namespace nsfem::fem
 

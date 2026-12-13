@@ -248,6 +248,7 @@ void read_elements(std::ifstream& file,
                    const EntityPhysicalTags& entities) {
   // reserve memory for storing the elements
   mesh.elements.reserve(eh.num_objects);
+  mesh.triangle_elements.reserve(eh.num_objects);
 
   for (int i = 0; i < eh.num_blocks; i++) {
     int entity_dim{}, entity_tag{}, element_type{}, num_belements{};
@@ -276,6 +277,9 @@ void read_elements(std::ifstream& file,
       }
 
       mesh.elements.push_back(el);
+
+      if (is_triangle_type(el.type))
+        mesh.triangle_elements.push_back(el);
     }
   }
 }

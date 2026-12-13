@@ -2,9 +2,9 @@
 #define P1_ELEMENT_H
 
 #include <vector>
-#include "FEM/dof_handler/dof.h"
+#include "FEM/finite_element/dof.h"
+#include "FEM/finite_element/finite_element.h"
 #include "FEM/quadrature/quadrature.h"
-#include "finite_element.h"
 
 namespace nsfem::fem {
 // Linear Lagrange Triangle
@@ -28,8 +28,10 @@ class P1_FE : public FE {
       const std::vector<RefNode>& quad_nodes) const override;
 
   bool has_edge_dofs() const override;
-
   std::size_t n_edge_dofs() const override;
+
+  bool has_interior_dofs() const override;
+  std::size_t n_interior_dofs() const override;
 
  private:
   std::vector<DOF> dofs;

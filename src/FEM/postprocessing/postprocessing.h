@@ -26,7 +26,11 @@ constexpr double viscosity = 0.001;
 constexpr double cylinder_diameter = 0.1;
 
 constexpr double T = 9.0;
-constexpr double cfl_dt_factor = 0.85;
+constexpr double cfl_dt_factor = 0.8;
+
+constexpr double tol_drag = 1e-3;
+constexpr double tol_lift = 1e-2;
+constexpr double tol_pressure = 1e-3;
 
 struct DFGResults {
   double drag_force{};

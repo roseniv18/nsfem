@@ -8,6 +8,7 @@
 
 #include "FEM/convergence/convergence.h"
 #include "FEM/finite_element/P1_element.h"
+#include "FEM/finite_element/P1b_element.h"
 #include "FEM/finite_element/P2_element.h"
 #include "mesh/parser.h"
 #include "performance/performance.h"
@@ -122,7 +123,7 @@ void solve_chorin(const std::size_t mesh_id) {
   Mesh dfg_mesh = nsfem::parser::read_mesh(mesh_filename);
   build_unique_edges_list(dfg_mesh);
 
-  const nsfem::fem::P2_FE dfg_velocity_fe;
+  const nsfem::fem::P1b_FE dfg_velocity_fe;
   const nsfem::fem::P1_FE dfg_pressure_fe;
 
   const DOFHandler dfg_velocity_dofh(dfg_mesh, dfg_velocity_fe);

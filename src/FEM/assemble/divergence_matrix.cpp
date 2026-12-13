@@ -23,9 +23,8 @@ MatrixXd gen_local_divergence_matr(const FEMap2D& mapping,
 
     for (int i = 0; i < np; i++) {
       for (int j = 0; j < nv; j++) {
-        B(i, j) += weight * velocity_phys_grads.at(j).x() * pressure_bfs.at(i);
-        B(i, j + nv) +=
-            weight * velocity_phys_grads.at(j).y() * pressure_bfs.at(i);
+        B(i, j) += weight * velocity_phys_grads[j].x() * pressure_bfs[i];
+        B(i, j + nv) += weight * velocity_phys_grads[j].y() * pressure_bfs[i];
       }
     }
   }
@@ -101,7 +100,7 @@ SparseMatrix asm_divergence_matrix(const Mesh& mesh,
     }
 
     for (std::size_t i = 0; i < local_np; i++) {
-      const Eigen::Index I = static_cast<Eigen::Index>(el_pres_dofs.at(i));
+      const Eigen::Index I = static_cast<Eigen::Index>(el_pres_dofs[i]);
 
       for (std::size_t j = 0; j < local_NV; j++) {
         const double value = B(i, j);
@@ -109,7 +108,7 @@ SparseMatrix asm_divergence_matrix(const Mesh& mesh,
         if (value == 0.0)
           continue;
 
-        const Eigen::Index J = global_vel_dofs.at(j);
+        const Eigen::Index J = global_vel_dofs[j];
 
         triplets.emplace_back(I, J, value);
       }

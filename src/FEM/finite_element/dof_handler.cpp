@@ -1,4 +1,4 @@
-#include "FEM/dof_handler/dof_handler.h"
+#include "FEM/finite_element/dof_handler.h"
 #include <limits>
 #include "mesh/mesh.h"
 
@@ -9,7 +9,7 @@ using nsfem::mesh::Mesh, nsfem::mesh::Element, nsfem::mesh::Node,
 constexpr std::size_t invalid_dof = std::numeric_limits<std::size_t>::max();
 
 DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
-  const std::size_t nelements = mesh.elements.size();
+  const std::size_t n_elements = mesh.elements.size();
   const int local_ndofs = element.get_ndofs();
   const std::vector<DOF> fe_dofs = element.get_dofs();
 
@@ -40,13 +40,14 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
     }
   }
 
-  global_ndofs = n_vertex_dofs;
+  //   Edge DOFs
 
-  if (element.has_edge_dofs())
-    global_ndofs += element.n_edge_dofs() * n_uedges;
-
+  //   Vector of DOFs per unique triangle edge
   edge_global_dofs.resize(n_uedges);
-  const std::size_t dofs_per_edge = element.n_edge_dofs();
+
+  const std::size_t dofs_per_edge =
+      element.has_edge_dofs() ? element.n_edge_dofs() : 0;
+
   std::size_t next_dof = n_vertex_dofs;
 
   for (std::size_t e = 0; e < n_uedges; e++) {
@@ -60,21 +61,30 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
     }
   }
 
-  /**
-   * ! TODO
-   * For elements P3, P4, ...
-   * It is necessary to account for interior DOFs
-   */
+  //   Interior DOFs
+
+  const std::size_t n_interior =
+      element.has_interior_dofs() ? element.n_interior_dofs() : 0;
 
   //   Create the local to global mapping of DOF indices
-  element_dof_indices.resize(nelements);
+  element_dof_indices.resize(n_elements);
 
   //   Create mapping for each (triangle) element in the mesh
-  for (std::size_t e = 0; e < nelements; e++) {
+  for (std::size_t e = 0; e < n_elements; e++) {
     const Element& mesh_element = mesh.elements.at(e);
 
     if (!is_triangle_type(mesh_element.type))
       continue;
+
+    //   Assign interior DOFs for this element
+
+    //   Vector of DOFs per triangle interior
+    std::vector<std::size_t> interior_global_dofs(n_interior);
+
+    for (std::size_t j = 0; j < n_interior; j++) {
+      interior_global_dofs.at(j) = next_dof;
+      next_dof++;
+    }
 
     // Each element is described by a set of global DOFs (mapping vector)
     std::vector<std::size_t>& mapping = element_dof_indices.at(e);
@@ -108,14 +118,24 @@ DOFHandler::DOFHandler(const Mesh& mesh_, const FE& element) : mesh(mesh_) {
           break;
         }
 
-        case DOFLoc::Interior:
-          throw std::runtime_error("Interior DOFs not yet implemented.");
+        case DOFLoc::Interior: {
+          const std::size_t interior_dof_index = dof.entity_dof_index;
+
+          if (interior_dof_index >= interior_global_dofs.size())
+            throw std::runtime_error("Invalid interior DOF specified!.");
+
+          mapping.at(dof.local_index) =
+              interior_global_dofs.at(interior_dof_index);
+          break;
+        }
 
         default:
           throw std::runtime_error("Invalid DOF specified!");
       }
     }
   }
+
+  global_ndofs = next_dof;
 }
 
 std::size_t DOFHandler::get_global_ndofs() const {

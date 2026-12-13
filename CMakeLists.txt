@@ -31,6 +31,7 @@ add_library(fem
 
 	src/FEM/finite_element/finite_element.cpp
 	src/FEM/finite_element/P1_element.cpp
+	src/FEM/finite_element/P1b_element.cpp
 	src/FEM/finite_element/P2_element.cpp
 	src/FEM/finite_element/dof_handler.cpp
 
@@ -72,7 +73,7 @@ ${eigen_SOURCE_DIR}
 # target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
 
 # target_compile_options(fem PUBLIC -Wall -Wextra)
-target_compile_options(fem PUBLIC -O3 -march=native)
+# target_compile_options(fem PUBLIC -O3 -march=native)
 
 # GMSH SDK Directory
 set(GMSH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../gmsh-4.15.2-Linux64-sdk")
@@ -92,6 +93,7 @@ add_executable(tests
 	tests/mapping/mapping_test.cpp 
 
 	tests/FEM/finite_element/P1_element_test.cpp 
+	tests/FEM/finite_element/P1b_element_test.cpp 
 	tests/FEM/finite_element/P2_element_test.cpp 
 	tests/FEM/finite_element/dof_test.cpp 
 
