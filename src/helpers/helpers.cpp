@@ -202,7 +202,7 @@ VectorXd interpolate_at_dofs(const Mesh& mesh,
       continue;
 
     const auto element_nodes = get_element_nodes(element, mesh);
-    const auto element_global_dofs = dofh.get_element_dof_indices(e);
+    const auto element_global_dofs = dofh.get_global_dofs(e);
 
     const auto geometry_fe = FE::build_geo_type(element.type);
 
@@ -245,7 +245,7 @@ VectorXd interpolate_at_dofs(const Mesh& mesh,
       continue;
 
     const auto element_nodes = get_element_nodes(element, mesh);
-    const auto element_global_dofs = dofh.get_element_dof_indices(e);
+    const auto element_global_dofs = dofh.get_global_dofs(e);
 
     const auto geometry_fe = FE::build_geo_type(element.type);
 
@@ -302,7 +302,7 @@ VectorXd interpolate_at_dofs(const Mesh& mesh,
       continue;
 
     const auto element_nodes = get_element_nodes(element, mesh);
-    const auto element_global_dofs = dofh.get_element_dof_indices(e);
+    const auto element_global_dofs = dofh.get_global_dofs(e);
 
     const auto geometry_fe = FE::build_geo_type(element.type);
 

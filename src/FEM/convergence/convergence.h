@@ -3,6 +3,7 @@
 
 #include <Eigen/Dense>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -52,12 +53,26 @@ class Convergence {
  public:
   Convergence();
 
-  void spatial_convergence();
-  void temporal_convergence();
+  void spatial_convergence(const FE& velocity_fe,
+                           const FE& pressure_fe,
+                           const std::string& fe_pair,
+                           const double dt);
+  void temporal_convergence(const FE& velocity_fe, const FE& pressure_fe);
 
   void print_results() const;
   void print_errors() const;
   void print_convergences() const;
+
+  void write_spatial_convergence_to_csv(
+      const std::string& fe_pair,
+      const std::vector<double>& mesh_sizes,
+      const std::vector<DFGResults>& results,
+      const std::vector<DFGErrors>& errors,
+      const std::vector<ObservedConvergence>& convergences,
+      const std::vector<bool>& reached_stationarity,
+      const std::vector<double>& total_computational_time_ms,
+      const std::vector<double>& simulation_time_s,
+      const double dt);
 
   const std::vector<double>& get_mesh_sizes() const;
   const std::vector<std::string>& get_mesh_filenames() const;
@@ -71,6 +86,11 @@ class Convergence {
   std::vector<DFGResults> spatial_results;
   std::vector<DFGErrors> spatial_errors;
   std::vector<ObservedConvergence> spatial_convergences;
+
+  std::vector<bool> reached_stationarity;
+
+  std::vector<double> computational_times;
+  std::vector<double> simulation_times;
 
   std::vector<DFGResults> temporal_results;
   std::vector<DFGErrors> temporal_errors;

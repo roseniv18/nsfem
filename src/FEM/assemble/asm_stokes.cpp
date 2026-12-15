@@ -85,9 +85,9 @@ SparseMatrix asm_stokes_matrix(const Mesh& mesh,
 
     const auto el_nodes = get_element_nodes(element, mesh);
 
-    const auto el_vel_dofs = velocity_dofh.get_element_dof_indices(e);
+    const auto el_vel_dofs = velocity_dofh.get_global_dofs(e);
 
-    const auto el_pres_dofs = pressure_dofh.get_element_dof_indices(e);
+    const auto el_pres_dofs = pressure_dofh.get_global_dofs(e);
 
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 
@@ -194,9 +194,9 @@ VectorXd asm_stokes_rhs(const Mesh& mesh,
 
     const auto el_nodes = get_element_nodes(element, mesh);
 
-    const auto el_vel_dofs = velocity_dofh.get_element_dof_indices(e);
+    const auto el_vel_dofs = velocity_dofh.get_global_dofs(e);
 
-    const auto el_pres_dofs = pressure_dofh.get_element_dof_indices(e);
+    const auto el_pres_dofs = pressure_dofh.get_global_dofs(e);
 
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 

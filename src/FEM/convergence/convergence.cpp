@@ -26,40 +26,29 @@ Convergence::Convergence()
   temporal_results.reserve(nt);
   temporal_errors.reserve(nt);
   temporal_convergences.reserve(nt - 1);
+
+  reached_stationarity.reserve(ns);
 }
 
-void Convergence::spatial_convergence() {
-  std::cout << "--- BEGINNING SPATIAL CONVERGENCE ANALYSIS ---" << '\n';
-
+void Convergence::spatial_convergence(const FE& velocity_fe,
+                                      const FE& pressure_fe,
+                                      const std::string& fe_pair,
+                                      const double dt) {
   spatial_results.clear();
   spatial_errors.clear();
   spatial_convergences.clear();
 
+  reached_stationarity.clear();
+
+  computational_times.clear();
+  simulation_times.clear();
   const std::size_t n = mesh_sizes.size();
 
-  const nsfem::fem::P2_FE velocity_fe;
-  const nsfem::fem::P1_FE pressure_fe;
-
   for (int i = 0; i < n; i++) {
-    const double curr_step_size = mesh_sizes.at(i);
+    const double curr_mesh_size = mesh_sizes.at(i);
     const std::string& curr_mesh_filename = mesh_filenames.at(i);
 
-    std::cout << "Computing results for mesh size " << curr_step_size << " ... "
-              << '\n';
-
     Mesh mesh = nsfem::parser::read_mesh(curr_mesh_filename);
-
-    //   timestep
-    const double dt = nsfem::solvers::Chorin::find_max_cfl_timestep(
-        mesh, nsfem::postprocessing::viscosity, nsfem::postprocessing::Umax,
-        0.85);
-
-    std::cout << "\n--- Mesh diagnostics ---\n";
-    std::cout << "Filename: " << curr_mesh_filename << '\n';
-    std::cout << "Number of nodes: " << mesh.nodes.size() << '\n';
-    std::cout << "Number of elements: " << mesh.elements.size() << '\n';
-    std::cout << "Approximate maximum timestep for CFL stability: " << dt
-              << '\n';
 
     std::size_t n_triangles = 0;
     std::size_t n_boundary = 0;
@@ -72,27 +61,21 @@ void Convergence::spatial_convergence() {
         n_boundary++;
     }
 
-    std::cout << "Number of triangles: " << n_triangles << '\n';
-    std::cout << "Number of boundary elements: " << n_boundary << '\n';
-
     nsfem::mesh::build_unique_edges_list(mesh);
 
     const DOFHandler dfg_velocity_dofh(mesh, velocity_fe);
     const DOFHandler dfg_pressure_dofh(mesh, pressure_fe);
 
-    std::cout << "Velocity global DOFs: "
-              << dfg_velocity_dofh.get_global_ndofs() << '\n';
-
-    std::cout << "Pressure global DOFs: "
-              << dfg_pressure_dofh.get_global_ndofs() << '\n';
-
     nsfem::solvers::Chorin chorin(
         mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
         dt, T, nsfem::convergence::ns_u_dir_func,
         nsfem::convergence::ns_p_dir_func, nsfem::postprocessing::viscosity,
-        i + 1, mesh_sizes.at(i), true);
+        i + 1, curr_mesh_size, true);
 
     chorin.solve();
+
+    computational_times.push_back(chorin.get_computational_time());
+    simulation_times.push_back(chorin.get_simulation_time());
 
     const auto& velocity = chorin.get_velocity();
     const auto& pressure = chorin.get_pressure();
@@ -101,10 +84,36 @@ void Convergence::spatial_convergence() {
         mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
         velocity, pressure, nsfem::postprocessing::viscosity);
 
-    const DFGErrors& error = nsfem::postprocessing::get_dfg_errors(result);
+    const DFGErrors& abs_error =
+        nsfem::postprocessing::get_abs_dfg_errors(result);
+
+    reached_stationarity.push_back(chorin.reached_stationarity);
+
+    if (!reached_stationarity.at(i))
+      std::cerr << "WARNING: Chorin solver did not reach stationary / laminar "
+                   "flow for mesh with h = "
+                << curr_mesh_size << '\n';
 
     spatial_results.push_back(result);
-    spatial_errors.push_back(error);
+    spatial_errors.push_back(abs_error);
+
+    std::cout << "\nDFG results for mesh " << i + 1 << ":\n";
+
+    std::cout << "  Drag: " << result.drag_coefficient << '\n';
+
+    std::cout << "  Lift: " << result.lift_coefficient << '\n';
+
+    std::cout << "  Pressure difference: " << result.pressure_difference
+              << '\n';
+
+    std::cout << "Absolute errors:\n";
+
+    std::cout << "  Drag: " << abs_error.drag_abs_err << '\n';
+
+    std::cout << "  Lift: " << abs_error.lift_abs_err << '\n';
+
+    std::cout << "  Pressure difference: "
+              << abs_error.pressure_difference_abs_err << '\n';
   }
 
   //   Calculate the observed convergence orders between mesh resolutions
@@ -119,24 +128,194 @@ void Convergence::spatial_convergence() {
 
     ObservedConvergence convergence;
 
-    convergence.drag =
-        std::log(prev.drag_relative_err / curr.drag_relative_err) /
-        std::log(refinement_ratio);
+    convergence.drag = std::log(prev.drag_abs_err / curr.drag_abs_err) /
+                       std::log(refinement_ratio);
 
-    convergence.lift =
-        std::log(prev.lift_relative_err / curr.lift_relative_err) /
-        std::log(refinement_ratio);
+    convergence.lift = std::log(prev.lift_abs_err / curr.lift_abs_err) /
+                       std::log(refinement_ratio);
 
     convergence.pressure_difference =
-        std::log(prev.pressure_difference_relative_err /
-                 curr.pressure_difference_relative_err) /
+        std::log(prev.pressure_difference_abs_err /
+                 curr.pressure_difference_abs_err) /
         std::log(refinement_ratio);
 
     spatial_convergences.push_back(convergence);
   }
+
+  //   export to csv
+  write_spatial_convergence_to_csv(fe_pair, mesh_sizes, spatial_results,
+                                   spatial_errors, spatial_convergences,
+                                   reached_stationarity, computational_times,
+                                   simulation_times, dt);
 }
 
-void Convergence::temporal_convergence() {
+void Convergence::write_spatial_convergence_to_csv(
+    const std::string& fe_pair,
+    const std::vector<double>& mesh_sizes,
+    const std::vector<DFGResults>& results,
+    const std::vector<DFGErrors>& errors,
+    const std::vector<ObservedConvergence>& convergences,
+    const std::vector<bool>& reached_stationarity,
+    const std::vector<double>& total_computational_time_ms,
+    const std::vector<double>& simulation_time_s,
+    const double dt) {
+  const std::size_t n = mesh_sizes.size();
+
+  // -------------------------------------------------------------
+  // Validate input dimensions.
+  // -------------------------------------------------------------
+
+  if (results.size() != n || errors.size() != n ||
+      reached_stationarity.size() != n ||
+      total_computational_time_ms.size() != n ||
+      simulation_time_s.size() != n ||
+      convergences.size() != (n > 0 ? n - 1 : 0)) {
+    throw std::invalid_argument(
+        "Inconsistent data dimensions in spatial convergence CSV.");
+  }
+
+  // -------------------------------------------------------------
+  // Prepare output directory and filename.
+  // -------------------------------------------------------------
+
+  const std::filesystem::path output_dir = "convergence_results";
+
+  std::filesystem::create_directories(output_dir);
+
+  std::string safe_name;
+
+  for (const unsigned char c : fe_pair) {
+    if (std::isalnum(c) || c == '_' || c == '-')
+      safe_name += static_cast<char>(c);
+    else
+      safe_name += '_';
+  }
+
+  if (safe_name.empty())
+    safe_name = "FE_pair";
+
+  const std::filesystem::path output_path =
+      output_dir / (safe_name + "_spatial_convergence.csv");
+
+  std::ofstream file(output_path);
+
+  if (!file.is_open()) {
+    throw std::runtime_error("Failed to open spatial convergence CSV: " +
+                             output_path.string());
+  }
+
+  file << std::setprecision(17);
+
+  // Escape string values for CSV.
+  const auto csv_escape = [](const std::string& value) {
+    if (value.find_first_of(",\"\n\r") == std::string::npos)
+      return value;
+
+    std::string escaped = "\"";
+
+    for (const char c : value) {
+      if (c == '"')
+        escaped += "\"\"";
+      else
+        escaped += c;
+    }
+
+    escaped += '"';
+    return escaped;
+  };
+
+  // -------------------------------------------------------------
+  // CSV header.
+  // -------------------------------------------------------------
+
+  file << "fe_pair,"
+       << "mesh_id,"
+       << "mesh_size,"
+       << "dt,"
+       << "quantity,"
+       << "value,"
+       << "absolute_error,"
+       << "observed_convergence_order,"
+       << "reached_stationarity,"
+       << "computational_time_ms,"
+       << "simulation_time_s\n";
+
+  // -------------------------------------------------------------
+  // Write three records per mesh.
+  // -------------------------------------------------------------
+
+  for (std::size_t i = 0; i < n; ++i) {
+    const DFGResults& result = results.at(i);
+    const DFGErrors& error = errors.at(i);
+
+    const double mesh_size = mesh_sizes.at(i);
+
+    const double computational_time = total_computational_time_ms.at(i);
+
+    const double simulation_time = simulation_time_s.at(i);
+
+    const bool stationary = reached_stationarity.at(i);
+
+    // No observed convergence order for the coarsest mesh.
+    double cd_order = std::numeric_limits<double>::quiet_NaN();
+
+    double cl_order = std::numeric_limits<double>::quiet_NaN();
+
+    double pressure_order = std::numeric_limits<double>::quiet_NaN();
+
+    // The order comparing mesh i-1 with mesh i is associated
+    // with the finer mesh (i).
+    if (i > 0) {
+      const ObservedConvergence& convergence = convergences.at(i - 1);
+
+      cd_order = convergence.drag;
+      cl_order = convergence.lift;
+      pressure_order = convergence.pressure_difference;
+    }
+
+    // ---------------------------------------------------------
+    // Write one quantity to CSV.
+    // ---------------------------------------------------------
+
+    const auto write_row = [&file, &csv_escape, &fe_pair, i, mesh_size, dt,
+                            stationary, computational_time, simulation_time](
+                               const std::string& quantity, const double value,
+                               const double abs_error,
+                               const double observed_order) {
+      file << csv_escape(fe_pair) << ',' << i + 1 << ',' << mesh_size << ','
+           << dt << ',' << quantity << ',' << value << ',' << abs_error << ',';
+
+      // Leave unavailable orders empty.
+      if (std::isfinite(observed_order))
+        file << observed_order;
+
+      file << ',' << (stationary ? 1 : 0) << ',' << computational_time << ','
+           << simulation_time << '\n';
+    };
+
+    write_row("drag_coefficient", result.drag_coefficient, error.drag_abs_err,
+              cd_order);
+
+    write_row("lift_coefficient", result.lift_coefficient, error.lift_abs_err,
+              cl_order);
+
+    write_row("pressure_difference", result.pressure_difference,
+              error.pressure_difference_abs_err, pressure_order);
+  }
+
+  file.close();
+
+  if (!file) {
+    throw std::runtime_error("Failed while writing spatial convergence CSV: " +
+                             output_path.string());
+  }
+
+  std::cout << "Spatial convergence CSV successfully written: " << output_path
+            << '\n';
+}
+
+void Convergence::temporal_convergence(const FE& velocity_fe,
+                                       const FE& pressure_fe) {
   std::cout << "--- BEGINNING TEMPORAL CONVERGENCE ANALYSIS ---" << '\n';
 
   temporal_results.clear();
@@ -151,9 +330,6 @@ void Convergence::temporal_convergence() {
   std::cout << "--- MESH STEP SIZE:  " << mesh_step_size << " ---" << '\n';
 
   nsfem::mesh::build_unique_edges_list(mesh);
-
-  const nsfem::fem::P2_FE velocity_fe;
-  const nsfem::fem::P1_FE pressure_fe;
 
   const DOFHandler dfg_velocity_dofh(mesh, velocity_fe);
   const DOFHandler dfg_pressure_dofh(mesh, pressure_fe);
@@ -177,10 +353,11 @@ void Convergence::temporal_convergence() {
         mesh, velocity_fe, pressure_fe, dfg_velocity_dofh, dfg_pressure_dofh,
         velocity, pressure, nsfem::postprocessing::viscosity);
 
-    const DFGErrors& error = nsfem::postprocessing::get_dfg_errors(result);
+    const DFGErrors& abs_error =
+        nsfem::postprocessing::get_abs_dfg_errors(result);
 
     temporal_results.push_back(result);
-    temporal_errors.push_back(error);
+    temporal_errors.push_back(abs_error);
   }
 
   //   Calculate the observed convergence orders between time steps
@@ -255,12 +432,10 @@ void Convergence::print_errors() const {
       const DFGErrors& curr = spatial_errors.at(i);
 
       std::cout << "\n Mesh size: " << mesh_sizes.at(i) << '\n';
-      std::cout << "Drag C_d relative error: " << curr.drag_relative_err
-                << '\n';
-      std::cout << "Lift C_l relative error: " << curr.lift_relative_err
-                << '\n';
-      std::cout << "Pressure difference p_diff relative error: "
-                << curr.pressure_difference_relative_err << '\n';
+      std::cout << "Drag C_d abs error: " << curr.drag_abs_err << '\n';
+      std::cout << "Lift C_l abs error: " << curr.lift_abs_err << '\n';
+      std::cout << "Pressure difference p_diff abs error: "
+                << curr.pressure_difference_abs_err << '\n';
     }
   } else {
     std::cerr << "Did not find computed spatial errors!" << '\n';
@@ -273,12 +448,10 @@ void Convergence::print_errors() const {
       const DFGErrors& curr = temporal_errors.at(i);
 
       std::cout << "\n Time step: " << timesteps.at(i) << '\n';
-      std::cout << "Drag C_d relative error: " << curr.drag_relative_err
-                << '\n';
-      std::cout << "Lift C_l relative error: " << curr.lift_relative_err
-                << '\n';
-      std::cout << "Pressure difference p_diff relative error: "
-                << curr.pressure_difference_relative_err << '\n';
+      std::cout << "Drag C_d abs error: " << curr.drag_abs_err << '\n';
+      std::cout << "Lift C_l abs error: " << curr.lift_abs_err << '\n';
+      std::cout << "Pressure difference p_diff abs error: "
+                << curr.pressure_difference_abs_err << '\n';
     }
   } else {
     std::cerr << "Did not find computed temporal errors!" << '\n';
@@ -343,7 +516,7 @@ double element_l2_err_sq(const std::size_t element_id,
 
   const std::size_t n = fe.get_ndofs();
 
-  const auto element_dofs = dofh.get_element_dof_indices(element_id);
+  const auto element_dofs = dofh.get_global_dofs(element_id);
 
   if (element_dofs.size() != n) {
     throw std::runtime_error(
@@ -407,7 +580,7 @@ double element_l2_err_sq(const std::size_t element_id,
   const std::size_t N = 2 * n;
   const std::size_t global_n = dofh.get_global_ndofs();
 
-  const auto element_dofs = dofh.get_element_dof_indices(element_id);
+  const auto element_dofs = dofh.get_global_dofs(element_id);
 
   if (element_dofs.size() != n) {
     throw std::runtime_error(
@@ -651,7 +824,7 @@ VectorXd analytical_sol(const Mesh& mesh,
 
     const FEMap2D mapping(element, element_nodes, *geometry_fe);
 
-    const auto element_dofs = dofh.get_element_dof_indices(e);
+    const auto element_dofs = dofh.get_global_dofs(e);
 
     if (element_dofs.size() != n) {
       throw std::runtime_error(

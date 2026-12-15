@@ -5,6 +5,7 @@
 #include <Eigen/Sparse>
 
 #include "FEM/assemble/assemble.h"
+#include "FEM/assemble/convection_operator.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "FEM/postprocessing/postprocessing.h"
@@ -16,6 +17,8 @@
 namespace nsfem::solvers {
 using Eigen::MatrixXd, Eigen::VectorXd;
 using namespace nsfem::assembly;
+using namespace nsfem::postprocessing;
+using namespace nsfem::performance;
 using nsfem::fem::FE, nsfem::fem::DOFHandler;
 using nsfem::mesh::Mesh, nsfem::mesh::get_physical_group_dofs,
     nsfem::mesh::get_dirichlet_values;
@@ -51,7 +54,25 @@ class Chorin {
 
   void solve();
 
+  void print_stationarity_info(const double curr_time,
+                               const int curr_step,
+                               const std::size_t n_steps,
+                               const double cd,
+                               const double cl,
+                               const double pressure_difference,
+                               bool is_stationary);
+
   std::size_t get_nsteps() const;
+
+  /* Whether the drag and lift coefficients (and pressure difference)'s relative
+   * differences stop changing by a given tolerance */
+  bool reached_stationarity;
+
+  double get_computational_time() const;
+  double get_simulation_time() const;
+  double get_abs_cd_err() const;
+  double get_abs_cl_err() const;
+  double get_abs_pd_err() const;
 
  private:
   const Mesh& mesh;
@@ -82,8 +103,16 @@ class Chorin {
   std::size_t mesh_id{};
   double mesh_step_size{};
   bool stop_when_stationary;
+
+  double abs_cd_err{};
+  double abs_cl_err{};
+  double abs_pd_err{};
+
+  double computational_time{};
+  double simulation_time{};
 };
 
+void write_abs_err_to_csv(const std::string& filename, const DFGErrors& errors);
 }  // namespace nsfem::solvers
 
 #endif

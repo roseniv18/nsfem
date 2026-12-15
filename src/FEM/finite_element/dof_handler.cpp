@@ -142,7 +142,7 @@ std::size_t DOFHandler::get_global_ndofs() const {
   return global_ndofs;
 }
 
-const std::vector<std::size_t>& DOFHandler::get_element_dof_indices(
+const std::vector<std::size_t>& DOFHandler::get_global_dofs(
     std::size_t element_id) const {
   return element_dof_indices.at(element_id);
 }

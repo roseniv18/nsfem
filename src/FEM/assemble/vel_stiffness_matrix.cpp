@@ -22,7 +22,7 @@ MatrixXd gen_local_velocity_stiffness_matr(const FEMap2D& mapping,
     for (int i = 0; i < ndofs; i++) {
       for (int j = 0; j < ndofs; j++) {
         const double kij =
-            viscosity * weight * detJ * phys_grads[i].dot(phys_grads[j]);
+            viscosity * weight * detJ * phys_grads.at(i).dot(phys_grads.at(j));
 
         K(i, j) += kij;
 
@@ -76,7 +76,7 @@ SparseMatrix asm_velocity_stiffness_matrix(const Mesh& mesh,
 
     const auto el_nodes = get_element_nodes(element, mesh);
 
-    const auto el_vel_dofs = dofh.get_element_dof_indices(e);
+    const auto el_vel_dofs = dofh.get_global_dofs(e);
 
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 
@@ -96,7 +96,7 @@ SparseMatrix asm_velocity_stiffness_matrix(const Mesh& mesh,
 
     // Assemble velocity stiffness block
     for (std::size_t i = 0; i < local_NV; i++) {
-      const Eigen::Index I = global_dofs[i];
+      const Eigen::Index I = global_dofs.at(i);
 
       for (std::size_t j = 0; j < local_NV; j++) {
         const double value = K(i, j);
@@ -104,7 +104,7 @@ SparseMatrix asm_velocity_stiffness_matrix(const Mesh& mesh,
         if (value == 0.0)
           continue;
 
-        const Eigen::Index J = global_dofs[j];
+        const Eigen::Index J = global_dofs.at(j);
 
         triplets.emplace_back(I, J, value);
       }

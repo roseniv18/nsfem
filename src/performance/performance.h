@@ -97,6 +97,8 @@ struct PerformanceStats {
   TimingStats gradient_assembly;
   //   dynamic
   TimingStats convection_assembly;
+  TimingStats convection_spmv;
+  TimingStats convection_operator;
 
   TimingStats predictor_rhs_assembly;
   TimingStats pressure_rhs_assembly;

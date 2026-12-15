@@ -6,22 +6,34 @@ MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
                                    const FE& velocity_fe,
                                    const VectorXd& ux_local,
                                    const VectorXd& uy_local) {
-  const int ndofs = velocity_fe.get_ndofs();
+  const int local_nv = velocity_fe.get_ndofs();
 
-  if (ux_local.size() != ndofs || uy_local.size() != ndofs)
+  if (ux_local.size() != local_nv || uy_local.size() != local_nv)
     throw std::invalid_argument(
         "Local velocity coefficient dimensions do not match DOF count!");
 
-  MatrixXd C = MatrixXd::Zero(2 * ndofs, 2 * ndofs);
+  /* Pre-compute basis function values at quad points */
+  std::vector<std::vector<double>> basis_values(quad_nodes.size(),
+                                                std::vector<double>(local_nv));
+
+  for (std::size_t q = 0; q < quad_nodes.size(); ++q) {
+    const auto bfs = velocity_fe.evaluate_bfs(quad_nodes[q]);
+
+    for (std::size_t a = 0; a < local_nv; ++a) {
+      basis_values[q][a] = bfs[a];
+    }
+  }
+
+  MatrixXd C = MatrixXd::Zero(2 * local_nv, 2 * local_nv);
 
   for (std::size_t q = 0; q < quad_nodes.size(); q++) {
-    const RefNode& pt = quad_nodes.at(q);
+    const RefNode& pt = quad_nodes[q];
 
-    const auto bfs = velocity_fe.evaluate_bfs(pt);
+    const auto bfs = basis_values[q];
 
     const double detJ = std::abs(mapping.det_jacobian(pt));
 
-    const double weight = quad_weights.at(q) * detJ;
+    const double weight = quad_weights[q] * detJ;
 
     // Physical gradients' values at this quadrature point (xi, eta)
     const std::vector<Vector2d> phys_grads =
@@ -30,17 +42,16 @@ MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
     double u_h_x = 0.0;
     double u_h_y = 0.0;
 
-    for (int a = 0; a < ndofs; a++) {
-      u_h_x += ux_local(a) * bfs.at(a);
-      u_h_y += uy_local(a) * bfs.at(a);
+    for (int a = 0; a < local_nv; a++) {
+      u_h_x += ux_local(a) * bfs[a];
+      u_h_y += uy_local(a) * bfs[a];
     }
 
-    for (int j = 0; j < ndofs; j++) {
+    for (int j = 0; j < local_nv; j++) {
       const double adv = u_h_x * phys_grads[j].x() + u_h_y * phys_grads[j].y();
-
-      for (int i = 0; i < ndofs; i++) {
+      for (int i = 0; i < local_nv; i++) {
         C(i, j) += weight * adv * bfs[i];
-        C(i + ndofs, j + ndofs) += weight * adv * bfs[i];
+        C(i + local_nv, j + local_nv) += weight * adv * bfs[i];
       }
     }
   }
@@ -78,7 +89,7 @@ SparseMatrix asm_convection_matrix(const Mesh& mesh,
   nsfem::mesh::ElementType el_type{};
 
   for (std::size_t e = 0; e < mesh.elements.size(); e++) {
-    const Element& element = mesh.elements.at(e);
+    const Element& element = mesh.elements[e];
 
     if (is_triangle_type(element.type)) {
       el_type = element.type;
@@ -88,14 +99,14 @@ SparseMatrix asm_convection_matrix(const Mesh& mesh,
   const auto fe_geo = FE::build_geo_type(el_type);
 
   for (std::size_t e = 0; e < mesh.elements.size(); e++) {
-    const Element& element = mesh.elements.at(e);
+    const Element& element = mesh.elements[e];
 
     if (!is_triangle_type(element.type))
       continue;
 
     const auto el_nodes = get_element_nodes(element, mesh);
 
-    const auto el_vel_dofs = dofh.get_element_dof_indices(e);
+    const auto el_vel_dofs = dofh.get_global_dofs(e);
 
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 

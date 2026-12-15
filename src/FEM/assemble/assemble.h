@@ -92,6 +92,13 @@ SparseMatrix asm_convection_matrix(const Mesh& mesh,
                                    const VectorXd& ux,
                                    const VectorXd& uy);
 
+//    apply convection operator directly (matrix-free method)
+VectorXd apply_convection_operator(const Mesh& mesh,
+                                   const FE& fe,
+                                   const DOFHandler& dofh,
+                                   const VectorXd& ux,
+                                   const VectorXd& uy);
+
 //    generate local div matrix
 MatrixXd gen_local_divergence_matr(const FEMap2D& mapping,
                                    const FE& velocity_fe,

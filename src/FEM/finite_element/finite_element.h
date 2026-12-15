@@ -1,6 +1,8 @@
 #ifndef FINITE_ELEMENT_H
 #define FINITE_ELEMENT_H
 
+#include <array>
+#include <map>
 #include <memory>
 #include <vector>
 #include "FEM/finite_element/dof.h"
@@ -16,6 +18,10 @@ namespace nsfem::fem {
 using nsfem::fem::DOFLoc;
 
 enum class FEType { P1, P1b, P2 };
+
+using FE_PAIRS = std::map<std::string, std::array<FEType, 2>>;
+const FE_PAIRS pairs = {{"P2P1", {FEType::P2, FEType::P1}},
+                        {"P1bP1", {FEType::P1b, FEType::P1}}};
 
 /**
  * An abstraction class (interface) for a finite element object

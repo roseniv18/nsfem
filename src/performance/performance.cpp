@@ -123,6 +123,8 @@ void write_perf_stats_to_csv(const std::string& filename,
   write_perf("divergence_assembly", perf_stats.divergence_assembly);
   write_perf("gradient_assembly", perf_stats.gradient_assembly);
   write_perf("convection_assembly", perf_stats.convection_assembly);
+  write_perf("convection_spmv", perf_stats.convection_spmv);
+  write_perf("convection_operator", perf_stats.convection_operator);
   write_perf("predictor_rhs_assembly", perf_stats.predictor_rhs_assembly);
   write_perf("pressure_rhs_assembly", perf_stats.pressure_rhs_assembly);
   write_perf("corrector_rhs_assembly", perf_stats.corrector_rhs_assembly);

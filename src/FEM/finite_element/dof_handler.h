@@ -40,8 +40,7 @@ class DOFHandler {
   std::size_t get_global_ndofs() const;
 
   //   Returns the global DOF positions for the given element
-  const std::vector<std::size_t>& get_element_dof_indices(
-      std::size_t element_id) const;
+  const std::vector<std::size_t>& get_global_dofs(std::size_t element_id) const;
 
   //   Map mesh node index to global DOF index
   std::size_t get_vertex_dof_index(const std::size_t mesh_node_id) const;

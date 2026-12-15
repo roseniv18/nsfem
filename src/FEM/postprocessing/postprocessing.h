@@ -26,10 +26,10 @@ constexpr double viscosity = 0.001;
 constexpr double cylinder_diameter = 0.1;
 
 constexpr double T = 9.0;
-constexpr double cfl_dt_factor = 0.8;
+constexpr double cfl_dt_factor = 0.7;
 
 constexpr double tol_drag = 1e-3;
-constexpr double tol_lift = 1e-2;
+constexpr double tol_lift = 1e-3;
 constexpr double tol_pressure = 1e-3;
 
 struct DFGResults {
@@ -43,6 +43,10 @@ struct DFGResults {
 };
 
 struct DFGErrors {
+  double drag_abs_err;
+  double lift_abs_err;
+  double pressure_difference_abs_err;
+
   double drag_relative_err;
   double lift_relative_err;
   double pressure_difference_relative_err;
@@ -70,7 +74,7 @@ DFGResults analyze(const Mesh& mesh,
                    const VectorXd& chorin_p,
                    const double viscosity);
 
-DFGErrors get_dfg_errors(const DFGResults& results);
+DFGErrors get_abs_dfg_errors(const DFGResults& results);
 }  // namespace nsfem::postprocessing
 
 #endif

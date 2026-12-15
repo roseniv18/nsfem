@@ -153,6 +153,10 @@ std::vector<double> get_dirichlet_values(const Mesh& mesh,
                                          VecFunction fn,
                                          double t);
 
+// find the geometric FE type from the mesh (used for ref->phys mapping)
+// assumes all triangles in mesh are of the same type
+std::unique_ptr<nsfem::fem::FE> find_fe_geo_type(const Mesh& mesh);
+
 /**
  * Check if provided element's type is a triangular type
  */

@@ -4,7 +4,7 @@ project(NSFEM LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 20)
 
-# find_package(OpenMP REQUIRED)
+find_package(OpenMP REQUIRED)
 
 include(FetchContent)
 include(GoogleTest)
@@ -43,6 +43,7 @@ add_library(fem
 	src/FEM/assemble/vel_pres_matrix.cpp
 	src/FEM/assemble/load_vector.cpp
 	src/FEM/assemble/convection_matrix.cpp
+	src/FEM/assemble/convection_operator.cpp
 	src/FEM/assemble/pressure_gradient_matrix.cpp
 	src/FEM/assemble/divergence_matrix.cpp
 	src/FEM/assemble/apply_dirichlet_bc.cpp
@@ -70,10 +71,10 @@ ${CMAKE_CURRENT_SOURCE_DIR}/src
 ${eigen_SOURCE_DIR}
 )
 
-# target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
+target_link_libraries(fem PUBLIC OpenMP::OpenMP_CXX)
 
 # target_compile_options(fem PUBLIC -Wall -Wextra)
-# target_compile_options(fem PUBLIC -O3 -march=native)
+target_compile_options(fem PUBLIC -O3 -march=native)
 
 # GMSH SDK Directory
 set(GMSH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../gmsh-4.15.2-Linux64-sdk")

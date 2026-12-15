@@ -23,8 +23,9 @@ MatrixXd gen_local_pressure_gradient_matr(const FEMap2D& mapping,
 
     for (int i = 0; i < nv; i++) {
       for (int j = 0; j < np; j++) {
-        Bp(i, j) += weight * pressure_phys_grads[j].x() * velocity_bfs[i];
-        Bp(i + nv, j) += weight * pressure_phys_grads[j].y() * velocity_bfs[i];
+        Bp(i, j) += weight * pressure_phys_grads.at(j).x() * velocity_bfs.at(i);
+        Bp(i + nv, j) +=
+            weight * pressure_phys_grads.at(j).y() * velocity_bfs.at(i);
       }
     }
   }
@@ -80,8 +81,8 @@ SparseMatrix asm_pressure_gradient_matrix(const Mesh& mesh,
 
     const auto el_nodes = get_element_nodes(element, mesh);
 
-    const auto el_vel_dofs = velocity_dofh.get_element_dof_indices(e);
-    const auto el_pres_dofs = pressure_dofh.get_element_dof_indices(e);
+    const auto el_vel_dofs = velocity_dofh.get_global_dofs(e);
+    const auto el_pres_dofs = pressure_dofh.get_global_dofs(e);
 
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 
@@ -100,7 +101,7 @@ SparseMatrix asm_pressure_gradient_matrix(const Mesh& mesh,
     }
 
     for (std::size_t i = 0; i < local_NV; i++) {
-      const Eigen::Index I = global_vel_dofs[i];
+      const Eigen::Index I = global_vel_dofs.at(i);
 
       for (std::size_t j = 0; j < local_np; j++) {
         const double value = Bp(i, j);
@@ -108,7 +109,7 @@ SparseMatrix asm_pressure_gradient_matrix(const Mesh& mesh,
         if (value == 0.0)
           continue;
 
-        const Eigen::Index J = static_cast<Eigen::Index>(el_pres_dofs[j]);
+        const Eigen::Index J = static_cast<Eigen::Index>(el_pres_dofs.at(j));
 
         triplets.emplace_back(I, J, value);
       }

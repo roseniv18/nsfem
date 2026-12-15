@@ -291,6 +291,27 @@ bool belongs_to_physical_group(const Mesh& mesh,
   return false;
 }
 
+std::unique_ptr<nsfem::fem::FE> find_fe_geo_type(const Mesh& mesh) {
+  /* Determine the geometric element's type from the mesh elements. This assumes
+that:
+- All computational triangular elements are the same type ( for example
+Triangle3)
+*/
+  ElementType el_type{};
+
+  for (std::size_t e = 0; e < mesh.elements.size(); e++) {
+    const Element& element = mesh.elements.at(e);
+
+    if (is_triangle_type(element.type)) {
+      el_type = element.type;
+      break;
+    }
+  }
+  auto fe_geo = nsfem::fem::FE::build_geo_type(el_type);
+
+  return fe_geo;
+}
+
 std::vector<double> get_dirichlet_values(const Mesh& mesh,
                                          const nsfem::fem::FE& fe,
                                          const nsfem::fem::DOFHandler& dofh,
@@ -325,7 +346,7 @@ std::vector<double> get_dirichlet_values(const Mesh& mesh,
 
     const nsfem::mapping::FEMap2D mapping(element, element_nodes, *geo_fe);
 
-    const auto element_dofs = dofh.get_element_dof_indices(e);
+    const auto element_dofs = dofh.get_global_dofs(e);
 
     for (std::size_t i = 0; i < element_dofs.size(); i++) {
       const std::size_t global_dof = element_dofs.at(i);
@@ -380,7 +401,7 @@ std::vector<double> get_dirichlet_values(const Mesh& mesh,
 
     const nsfem::mapping::FEMap2D mapping(element, element_nodes, *geo_fe);
 
-    const auto element_dofs = dofh.get_element_dof_indices(e);
+    const auto element_dofs = dofh.get_global_dofs(e);
 
     for (std::size_t i = 0; i < element_dofs.size(); ++i) {
       const std::size_t global_dof = element_dofs.at(i);

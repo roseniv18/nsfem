@@ -53,8 +53,8 @@ TEST(DOFHandlerTest, P1ElementDOFIndices) {
   const std::unique_ptr<FE> fe = FE::build_fe_type(FEType::P2);
   const DOFHandler dofh(mesh, *fe);
 
-  const auto el_0_dof_indices = dofh.get_element_dof_indices(0);
-  const auto el_1_dof_indices = dofh.get_element_dof_indices(1);
+  const auto el_0_dof_indices = dofh.get_global_dofs(0);
+  const auto el_1_dof_indices = dofh.get_global_dofs(1);
 
   const std::vector<int> el_0_expected_indices{0, 1, 2};
   const std::vector<int> el_1_expected_indices{1, 2, 3};
@@ -72,8 +72,8 @@ TEST(DOFHandlerTest, P2ElementDOFIndices) {
   const std::unique_ptr<FE> fe = FE::build_fe_type(FEType::P2);
   const DOFHandler dofh(mesh, *fe);
 
-  const auto el_0_dof_indices = dofh.get_element_dof_indices(0);
-  const auto el_1_dof_indices = dofh.get_element_dof_indices(1);
+  const auto el_0_dof_indices = dofh.get_global_dofs(0);
+  const auto el_1_dof_indices = dofh.get_global_dofs(1);
 
   const std::vector<int> el_0_expected_indices{
       0, 1, 2,  // vertices
@@ -98,8 +98,8 @@ TEST(DOFHandlerTest, P2SharedEdgeHasSameGlobalDOF) {
   const std::unique_ptr<FE> fe = FE::build_fe_type(FEType::P2);
   const DOFHandler dofh(mesh, *fe);
 
-  const auto el_0_dof_indices = dofh.get_element_dof_indices(0);
-  const auto el_1_dof_indices = dofh.get_element_dof_indices(1);
+  const auto el_0_dof_indices = dofh.get_global_dofs(0);
+  const auto el_1_dof_indices = dofh.get_global_dofs(1);
 
   // Element 0 = (0, 1, 2)
   // Shared edge (1, 2) -> local edge DOF 4

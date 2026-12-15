@@ -22,7 +22,7 @@ VectorXd gen_local_vec(const FEMap2D& mapping,
     double f_val = func(phys_point.x, phys_point.y, t);
 
     for (int i = 0; i < n_dofs; i++) {
-      lv(i) += detJ * quad_weights.at(q) * bfs[i].at(q) * f_val;
+      lv(i) += detJ * quad_weights.at(q) * bfs.at(i).at(q) * f_val;
     }
   }
 
@@ -64,13 +64,13 @@ VectorXd asm_global_vec(const Mesh& mesh,
       continue;
 
     const auto el_nodes = get_element_nodes(element, mesh);
-    const auto el_dofs = dofh.get_element_dof_indices(e);
+    const auto el_dofs = dofh.get_global_dofs(e);
     const FEMap2D mapping(element, el_nodes, *fe_geo);
 
     VectorXd lv = gen_local_vec(mapping, func, fe, t);
 
     for (std::size_t i = 0; i < el_dofs.size(); ++i) {
-      const std::size_t I = el_dofs[i];
+      const std::size_t I = el_dofs.at(i);
 
       gl_vector(I) += lv(i);
     }

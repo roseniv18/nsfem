@@ -1,7 +1,9 @@
 #include <Eigen/Dense>
+#include <array>
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 
 #include <gmsh.h>
@@ -19,25 +21,37 @@
 
 using Eigen::VectorXd;
 
-void solve_chorin(const std::size_t mesh_id);
+void solve_chorin(const std::size_t mesh_id,
+                  const FE& dfg_velocity_fe,
+                  const FE& dfg_pressure_fe,
+                  const double dt,
+                  const double T);
+
+using namespace nsfem::fem;
+using namespace nsfem::solvers;
+using namespace nsfem::postprocessing;
+using namespace nsfem::convergence;
 
 int main(int argc, char** argv) {
   constexpr std::array<std::string_view, 6> valid_modes{
       "poisson", "heateq", "stokes", "chorin", "benchmark", "convergence"};
 
   std::string mode{};
+  std::string pair{"P2P1"};
   std::size_t meshid{};
 
   for (int i = 1; i < argc; i++) {
     if (argv[i] == std::string_view{"-m"}) {
       if (i + 1 < argc)
-        mode = argv[i + 1];
+        mode = argv[++i];
 
       else {
         std::cerr << "Error: -m requires an argument!" << '\n';
         return 1;
       }
-    } else if (argv[i] == std::string_view{"-meshid"}) {
+    }
+
+    else if (argv[i] == std::string_view{"-meshid"}) {
       if (i + 1 < argc) {
         std::string_view val{argv[++i]};
         auto [ptr, ec] =
@@ -49,6 +63,26 @@ int main(int argc, char** argv) {
         }
       } else {
         std::cerr << "Error: -meshid requires an argument!\n";
+        return 1;
+      }
+    }
+
+    else if (argv[i] == std::string_view{"-element"}) {
+      if (i + 1 < argc) {
+        pair = argv[++i];
+
+        if (pairs.find(pair) == pairs.end()) {
+          std::cerr << "Invalid finite element pair: " << pair << '\n';
+          std::cerr << "Supported finite element pairs:\n";
+
+          for (const auto& [name, types] : pairs) {
+            std::cerr << " " << name << '\n';
+          }
+
+          return 1;
+        }
+      } else {
+        std::cerr << "Error: -element requires an argument!\n";
         return 1;
       }
     }
@@ -66,31 +100,42 @@ int main(int argc, char** argv) {
   }
 
   if (meshid == 0 && mode != "convergence") {
-    std::cerr
-        << "Error: No mesh id specified! (use -meshid <id>) (id: 1, 2, 3, 4, 5)"
-        << '\n';
+    std::cerr << "Error: No mesh id specified! (use -meshid <id>) (id: 1, 2, "
+                 "3, 4, 5)"
+              << '\n';
 
     return 1;
   }
 
+  const auto& [dfg_velocity_fe_type, dfg_pressure_fe_type] = pairs.at(pair);
+
+  const auto dfg_velocity_fe = FE::build_fe_type(dfg_velocity_fe_type);
+  const auto dfg_pressure_fe = FE::build_fe_type(dfg_pressure_fe_type);
+
+  std::cout << "INITIALIZING WITH " << pair << " finite element pair" << '\n';
+
   gmsh::initialize();
 
+  const double dt = 2.0 * 1e-4;
+  const double T = 0.1;
+
   if (mode == "poisson") {
-    nsfem::solvers::solve_poisson();
+    solve_poisson();
   } else if (mode == "heateq") {
-    nsfem::solvers::solve_heat_eq(0.01, 1.0);
+    solve_heat_eq(0.01, 1.0);
   } else if (mode == "stokes") {
-    nsfem::solvers::solve_stokes(1.0);
+    solve_stokes(1.0);
   } else if (mode == "chorin") {
     Eigen::setNbThreads(1);
-    solve_chorin(meshid);
+    solve_chorin(meshid, *dfg_velocity_fe, *dfg_pressure_fe, dt, T);
   } else if (mode == "benchmark") {
   } else if (mode == "convergence") {
     const auto start = std::chrono::high_resolution_clock::now();
 
-    nsfem::convergence::Convergence convergence_dfg;
+    Convergence convergence_dfg;
 
-    convergence_dfg.temporal_convergence();
+    convergence_dfg.spatial_convergence(*dfg_velocity_fe, *dfg_pressure_fe,
+                                        pair, dt);
 
     convergence_dfg.print_results();
     convergence_dfg.print_errors();
@@ -114,31 +159,26 @@ int main(int argc, char** argv) {
   return 0;
 }
 
-void solve_chorin(const std::size_t mesh_id) {
-  nsfem::convergence::Convergence conv;
+void solve_chorin(const std::size_t mesh_id,
+                  const FE& dfg_velocity_fe,
+                  const FE& dfg_pressure_fe,
+                  const double dt,
+                  const double T) {
+  Convergence conv;
 
   const std::string& mesh_filename = conv.get_mesh_filenames()[mesh_id - 1];
   const double mesh_step_size = conv.get_mesh_sizes()[mesh_id - 1];
 
   Mesh dfg_mesh = nsfem::parser::read_mesh(mesh_filename);
-  build_unique_edges_list(dfg_mesh);
 
-  const nsfem::fem::P1b_FE dfg_velocity_fe;
-  const nsfem::fem::P1_FE dfg_pressure_fe;
+  build_unique_edges_list(dfg_mesh);
 
   const DOFHandler dfg_velocity_dofh(dfg_mesh, dfg_velocity_fe);
   const DOFHandler dfg_pressure_dofh(dfg_mesh, dfg_pressure_fe);
 
-  //   timestep
-  const double dt = nsfem::solvers::Chorin::find_max_cfl_timestep(
-      dfg_mesh, nsfem::postprocessing::viscosity, nsfem::postprocessing::Umax,
-      nsfem::postprocessing::cfl_dt_factor);
-
-  nsfem::solvers::Chorin chorin(
-      dfg_mesh, dfg_velocity_fe, dfg_pressure_fe, dfg_velocity_dofh,
-      dfg_pressure_dofh, dt, nsfem::postprocessing::T,
-      nsfem::convergence::ns_u_dir_func, nsfem::convergence::ns_p_dir_func,
-      nsfem::postprocessing::viscosity, mesh_id, mesh_step_size, true);
+  Chorin chorin(dfg_mesh, dfg_velocity_fe, dfg_pressure_fe, dfg_velocity_dofh,
+                dfg_pressure_dofh, dt, T, ns_u_dir_func, ns_p_dir_func,
+                viscosity, mesh_id, mesh_step_size, true);
 
   chorin.solve();
 }
