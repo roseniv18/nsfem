@@ -161,9 +161,7 @@ void Convergence::write_spatial_convergence_to_csv(
     const double dt) {
   const std::size_t n = mesh_sizes.size();
 
-  // -------------------------------------------------------------
   // Validate input dimensions.
-  // -------------------------------------------------------------
 
   if (results.size() != n || errors.size() != n ||
       reached_stationarity.size() != n ||
@@ -174,9 +172,7 @@ void Convergence::write_spatial_convergence_to_csv(
         "Inconsistent data dimensions in spatial convergence CSV.");
   }
 
-  // -------------------------------------------------------------
   // Prepare output directory and filename.
-  // -------------------------------------------------------------
 
   const std::filesystem::path output_dir = "convergence_results";
 
@@ -224,9 +220,7 @@ void Convergence::write_spatial_convergence_to_csv(
     return escaped;
   };
 
-  // -------------------------------------------------------------
   // CSV header.
-  // -------------------------------------------------------------
 
   file << "fe_pair,"
        << "mesh_id,"
@@ -240,9 +234,7 @@ void Convergence::write_spatial_convergence_to_csv(
        << "computational_time_ms,"
        << "simulation_time_s\n";
 
-  // -------------------------------------------------------------
   // Write three records per mesh.
-  // -------------------------------------------------------------
 
   for (std::size_t i = 0; i < n; ++i) {
     const DFGResults& result = results.at(i);

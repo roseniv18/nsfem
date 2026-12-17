@@ -41,7 +41,7 @@ VectorXd ConvectionOperator::apply(const VectorXd& ux,
     throw std::invalid_argument("Velocity dimensions do not match DOF count!");
   }
 
-  const int max_threads = 2;
+  const int max_threads = 12;
 
   omp_set_num_threads(max_threads);
 
