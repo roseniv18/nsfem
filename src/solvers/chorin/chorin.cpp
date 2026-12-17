@@ -208,22 +208,22 @@ void Chorin::solve() {
         RAIITimer timer(perf_stats.time_per_timestep);
         /* 1. Solve predictor equation and obtain tentative velocity */
         // Convection matrix
-        // SparseMatrix CC;
+        SparseMatrix CC;
         {
           RAIITimer timer(perf_stats.convection_assembly);
 
-          //   CC = asm_convection_matrix(mesh, velocity_fe, velocity_dofh,
-          //  u.head(nv), u.tail(nv));
+          CC = asm_convection_matrix(mesh, velocity_fe, velocity_dofh,
+                                     u.head(nv), u.tail(nv));
         }
 
         VectorXd convection;
         {
           // matrix-free approach
-          RAIITimer timer(perf_stats.convection_operator);
-          convection = convection_operator.apply(u.head(nv), u.tail(nv));
+          //   RAIITimer timer(perf_stats.convection_operator);
+          //   convection = convection_operator.apply(u.head(nv), u.tail(nv));
           // spmv approach
-          //   RAIITimer timer(perf_stats.convection_spmv);
-          //   convection = CC * u;
+          RAIITimer timer(perf_stats.convection_spmv);
+          convection = CC * u;
         }
 
         VectorXd predictor_rhs;

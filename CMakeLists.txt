@@ -37,6 +37,7 @@ add_library(fem
 
 	src/FEM/mapping/fe_mapping.cpp
 
+	src/FEM/assemble/element_cache.cpp
 	src/FEM/assemble/mass_matrix.cpp
 	src/FEM/assemble/stiffness_matrix.cpp
 	src/FEM/assemble/vel_stiffness_matrix.cpp

@@ -41,7 +41,7 @@ VectorXd ConvectionOperator::apply(const VectorXd& ux,
     throw std::invalid_argument("Velocity dimensions do not match DOF count!");
   }
 
-  const int max_threads = 12;
+  const int max_threads = 2;
 
   omp_set_num_threads(max_threads);
 
@@ -140,53 +140,4 @@ VectorXd ConvectionOperator::apply(const VectorXd& ux,
   }
 
   return convection;
-}
-
-std::vector<ElementData> ConvectionOperator::precompute_mapping(
-    const Mesh& mesh,
-    const FE& fe,
-    const FE& fe_geo,
-    const DOFHandler& dofh,
-    const std::vector<RefNode>& quad_nodes,
-    const std::vector<double>& quad_weights) {
-  std::vector<ElementData> cached_element_data;
-
-  const std::size_t n_elements = mesh.elements.size();
-  const std::size_t n_quad_points = quad_nodes.size();
-
-  cached_element_data.reserve(n_elements);
-
-  for (std::size_t e = 0; e < n_elements; e++) {
-    const Element& element = mesh.elements[e];
-
-    if (!is_triangle_type(element.type))
-      continue;
-
-    const auto& el_nodes = get_element_nodes(element, mesh);
-    const auto& el_dofs = dofh.get_global_dofs(e);
-
-    const FEMap2D mapping(element, el_nodes, fe_geo);
-
-    ElementData element_data;
-
-    element_data.global_dofs.assign(el_dofs.begin(), el_dofs.end());
-
-    element_data.mapping_data.reserve(n_quad_points);
-
-    for (std::size_t q = 0; q < n_quad_points; q++) {
-      const auto& pt = quad_nodes[q];
-
-      MappingData mapping_data;
-
-      mapping_data.weight =
-          std::abs(mapping.det_jacobian(pt)) * quad_weights[q];
-      mapping_data.phys_grads = mapping.gen_local_phys_grads(fe, pt);
-
-      element_data.mapping_data.push_back(mapping_data);
-    }
-
-    cached_element_data.push_back(element_data);
-  }
-
-  return cached_element_data;
 }

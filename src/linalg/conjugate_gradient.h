@@ -14,8 +14,8 @@ class ConjugateGradient {
                     const VectorXd& guess);
   VectorXd solve();
 
-  int max_iter = 100;
-  double tol2 = 1e-6 * 1e-6;
+  int max_iter = 1000;
+  double tol2 = 1e-8 * 1e-8;
 
  private:
   MatrixXd matrix;

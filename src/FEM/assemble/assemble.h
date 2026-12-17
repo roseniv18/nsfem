@@ -5,12 +5,10 @@
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 #include <memory>
+#include "FEM/assemble/element_cache.h"
 #include "FEM/finite_element/dof_handler.h"
 #include "FEM/finite_element/finite_element.h"
 #include "FEM/mapping/fe_mapping.h"
-#include "FEM/mapping/phys_node.h"
-#include "FEM/mapping/ref_node.h"
-#include "FEM/quadrature/quadrature.h"
 #include "math/function.h"
 #include "mesh/mesh.h"
 
@@ -80,10 +78,11 @@ SparseMatrix asm_stokes_matrix(const Mesh& mesh,
                                double viscosity);
 
 //   generate local convection matrix (navier-stokes)
-MatrixXd gen_local_convection_matr(const FEMap2D& mapping,
-                                   const FE& velocity_fe,
-                                   const VectorXd& ux_local,
-                                   const VectorXd& uy_local);
+MatrixXd gen_local_convection_matr(
+    const std::vector<std::vector<double>>& bf_values,
+    const ElementData& element_data,
+    const VectorXd& ux_local,
+    const VectorXd& uy_local);
 
 //    assemble global convection matrix
 SparseMatrix asm_convection_matrix(const Mesh& mesh,
